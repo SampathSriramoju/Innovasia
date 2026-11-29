@@ -277,7 +277,7 @@ private fun parseAdvisoryBlocks(text: String): List<AdvisoryBlock> {
         }
     }
 
-    val stepRegex = Regex("""^(?:(?:\*\*)?(?:Step|దశ|चरण)\s*(\d+)[:\.]?|(\d+)[\.\)\-:]|\((\d+)\))\s*(.*)$""", RegexOption.IGNORE_CASE)
+    val stepRegex = Regex("""^(?:(?:\*\*)?(?:Step|దశ|चरण)\s*(\d+)[\.:]?|(\d+)[\.\):\-]|\((\d+)\))\s*(.*)$""", RegexOption.IGNORE_CASE)
     val bulletRegex = Regex("""^[\*\-•▪]\s*(.*)$""")
     val actionBoxRegex = Regex("""^(?:\[Verified:\s*([^\]]+)\]|\*\*(Important|హెచ్చరిక|గమనిక|Dosage|మోతాదు|Action|సూచన)\*\*:\s*(.*))$""", RegexOption.IGNORE_CASE)
 
