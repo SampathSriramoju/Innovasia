@@ -71,5 +71,8 @@ test_res.json
 backend/app/api/static/uploads/
 live_test_result.txt
 *.litertlm
+*.log
+hs_err_pid*.log
+replay_pid*.log
 .claude-flow/
 .swarm/

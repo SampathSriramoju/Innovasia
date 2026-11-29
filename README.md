@@ -64,9 +64,14 @@ docs/                   # Full engineering and design documentation
    - 8-point parameter verification: Trade name, active ingredient, crop, pest, formulation, dose/ha, 15L knapsack dilution, and Pre-Harvest Interval (PHI).
    - Statutory blacklist of banned agrochemicals (Endosulfan, Monocrotophos on vegetables, Methyl Parathion) with emergency escalation.
    - Pre- and post-generation regex scanner eliminates hallucinated rogue numbers or unauthorized tank mixtures.
-3. **Decoupled Online & Offline Intelligence**:
-   - **Online**: Google Gemini 3.8 Flash (`gemini-3.8-flash`) via the official Google Gen AI SDK + hybrid BM25 and 256-dim semantic vector retrieval indexing 774 knowledge chunks.
-   - **Offline**: Zero-crash Room SQLite local knowledge cache pre-populated with 36 verified ICAR crop practices (< 100ms response time, 0% OOM risk on 3GB RAM devices).
+### 3. Decoupled Online & Offline Intelligence
+   - **Online**: Google Gemini + hybrid BM25 and vector retrieval over 23 verified agricultural collections, plus Gemini Vision for online crop image diagnosis.
+   - **Offline Text AI**: `Qwen3-0.6B INT4` via Google `LiteRT-LM 0.19.1` + Room SQLite ICAR/CIBRC knowledge cache.
+   - **Offline Vision AI**: `SmolVLM2-500M` via `LiteRT-LM 0.19.1` (`Content.ImageBytes`) with sequential RAM handoff to `Qwen3-0.6B` + `OfflineSafetyGate`.
+   - **Offline Multilingual Voice AI**: `sherpa-onnx` v2.0.3 running `AI4Bharat IndicConformer INT8` (Telugu/Hindi) + `FastConformer INT8` (English) ASR and `Piper VITS` TTS locally with zero Google Speech Services dependency.
+   - **Unified Model Manager**: Independent SHA-256 verification, atomic downloads, and diagnostics for all 8 offline components in `OfflineLibraryScreen`.
+
+> **For AI Assistants & Contributors:** Read [`AGENTS.md`](./AGENTS.md) (or [`CLAUDE.md`](./CLAUDE.md)) for the complete file map, build directory notes, and safety invariants.
 4. **Human Extension Officer Dashboard**:
    - Regional Mandal / District triage console with urgency tagging.
    - Detailed case dossier: Synchronized 48-bar audio waveform player, leaf photo inspection viewer (100%-350% zoom, EXIF tag validation badge).
@@ -83,7 +88,8 @@ docs/                   # Full engineering and design documentation
 | Component | Verification Command | Result | Verified Artifact / Output |
 |---|---|---|---|
 | **Backend API** | `pytest backend/tests/ -v` | **81 / 81 PASSED** (0.91s) | All endpoints, auth, disease diagnosis, integrations, and CIBRC safety rules |
-| **Android APK** | `.\gradlew.bat assembleDebug` | **BUILD SUCCESSFUL** (13s) | `apps/farmer-android/app/build/outputs/apk/debug/app-debug.apk` (**20.3 MB**) |
+| **Android Unit Tests** | `.\gradlew.bat testDebugUnitTest --no-daemon` | **205 / 205 PASSED** | Offline vision, ASR/TTS, safety gate, GPS/mandi, and repository tests |
+| **Android APK** | `.\gradlew.bat assembleDebug --no-daemon` | **BUILD SUCCESSFUL** | `apps/farmer-android/app/build/outputs/apk/debug/app-debug.apk` (note: `build.gradle.kts` sets `buildDirectory` to `D:/temp/bolkisan-build/app` on Windows) |
 | **Web Dashboard** | `npm run build` | **0 TS Errors** (3.03s) | `apps/officer-dashboard/dist/` (JS: 53.13 kB gzip, CSS: 4.21 kB gzip) |
 | **Knowledge Base** | `python knowledge-base/ingest_kb.py` | **23 / 23 VERIFIED** | **547 authentic records** with SHA-256 hashes in `kb_registry.json` |
 
