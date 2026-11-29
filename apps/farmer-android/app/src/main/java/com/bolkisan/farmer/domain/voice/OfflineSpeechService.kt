@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -141,9 +143,9 @@ object IvrAudioPrompts {
     const val INVALID_INPUT_ENGLISH = "Invalid selection. Please press a valid number or speak clearly."
 
     const val OFFLINE_PACK_MISSING_TELUGU =
-        "ఆఫ్‌లైన్ వాయిస్ ప్యాక్ లేదు. కింద ఉన్న కీప్యాడ్ లేదా బటన్లు ఉపయోగించండి."
+        "వాయిస్ కోసం ఇంటర్నెట్ కనెక్షన్ అవసరం. కింద ఉన్న కీప్యాడ్ లేదా బటన్లు ఉపయోగించండి."
     const val OFFLINE_PACK_MISSING_HINDI =
-        "ऑफलाइन वॉयस पैक उपलब्ध नहीं है। कृपया कीपैड या त्वरित बटन का उपयोग करें।"
+        "वॉयस के लिए इंटरनेट कनेक्शन आवश्यक है। कृपया कीपैड या त्वरित बटन का उपयोग करें।"
     const val OFFLINE_PACK_MISSING_ENGLISH =
         "Offline voice pack not available. Please use keypad or quick buttons."
 
@@ -263,6 +265,9 @@ class OfflineSpeechService(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    private val _isOfflineModelMissing = MutableStateFlow(false)
+    val isOfflineModelMissing: StateFlow<Boolean> = _isOfflineModelMissing.asStateFlow()
+
     private val _latencyTelemetry = MutableStateFlow<VoiceLatencyTelemetry?>(null)
     val latencyTelemetry: StateFlow<VoiceLatencyTelemetry?> = _latencyTelemetry.asStateFlow()
 
@@ -285,6 +290,7 @@ class OfflineSpeechService(
     var onTtsPlaybackFinished: (() -> Unit)? = null
 
     private var speechRecognizer: SpeechRecognizer? = null
+    private var isUsingOnDeviceRecognizer: Boolean = false
     private var ttsEngine: TextToSpeech? = null
     private var isTtsInitialized = false
     private var lastSpokenText: String? = null
@@ -306,50 +312,28 @@ class OfflineSpeechService(
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
 
-            val isOnDeviceSupported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-                } catch (e: Exception) {
-                    Log.w("OfflineSpeechService", "isOnDeviceRecognitionAvailable error: ${e.message}")
-                    false
-                }
-            } else {
-                false
+            val teReady = com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager.isModelReady(
+                context, com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager.TELUGU_MODEL
+            )
+            val hiReady = com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager.isModelReady(
+                context, com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager.HINDI_MODEL
+            )
+            val enReady = com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager.isModelReady(
+                context, com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager.ENGLISH_MODEL
+            )
+            val supportedLangs = buildList {
+                if (teReady) add("te-IN")
+                if (hiReady) add("hi-IN")
+                if (enReady) add("en-IN")
             }
-
-            val genericAvailable = try {
-                SpeechRecognizer.isRecognitionAvailable(context)
-            } catch (e: Exception) {
-                false
-            }
-
-            val isAirplaneMode = try {
-                android.provider.Settings.Global.getInt(
-                    context.contentResolver,
-                    android.provider.Settings.Global.AIRPLANE_MODE_ON,
-                    0
-                ) != 0
-            } catch (e: Exception) {
-                false
-            }
-            val isOffline = isAirplaneMode || !NetworkObserver.isNetworkAvailable(context)
-
-            // When running offline, generic recognition without on-device engine support will fail
-            // or require pre-downloaded offline models.
-            val isGenuinelyReady = hasRecordAudioPermission && if (isOffline) {
-                isOnDeviceSupported
-            } else {
-                genericAvailable || isOnDeviceSupported
-            }
-
-            val supportedLangs = listOf("te-IN", "hi-IN", "en-IN")
+            val isOnDeviceSupported = supportedLangs.isNotEmpty()
+            val isGenuinelyReady = hasRecordAudioPermission && isOnDeviceSupported
             val fallbackModeActive = !isGenuinelyReady
 
             val statusMsg = when {
                 !hasRecordAudioPermission -> "Microphone permission (RECORD_AUDIO) not granted."
-                isOffline && !isOnDeviceSupported -> "Device does not support on-device ASR (API 31+ on-device recognizer not found). Using keypad / prompt fallback."
-                isOnDeviceSupported -> "Genuine on-device SpeechRecognizer available and ready."
-                else -> "Standard SpeechRecognizer available (online/fallback)."
+                isOnDeviceSupported -> "Local sherpa-onnx ASR ready for: ${supportedLangs.joinToString(", ")}."
+                else -> "Offline IndicConformer/FastConformer ASR models not installed yet."
             }
 
             return OfflineAsrStatus(
@@ -369,66 +353,26 @@ class OfflineSpeechService(
             context: Context,
             ttsEngine: TextToSpeech? = null
         ): OfflineTtsStatus {
-            if (ttsEngine == null) {
-                return OfflineTtsStatus(
-                    isInitialized = false,
-                    isReady = false,
-                    teluguAvailable = false,
-                    hindiAvailable = false,
-                    englishAvailable = false,
-                    installedVoicesCount = 0,
-                    statusMessage = "TTS engine not yet initialized."
-                )
-            }
-
-            val teLocale = Locale("te", "IN")
-            val hiLocale = Locale("hi", "IN")
-            val enLocale = Locale("en", "IN")
-
-            val teAvail = try {
-                ttsEngine.isLanguageAvailable(teLocale) >= TextToSpeech.LANG_AVAILABLE ||
-                        ttsEngine.isLanguageAvailable(Locale("te")) >= TextToSpeech.LANG_AVAILABLE
-            } catch (e: Exception) {
-                false
-            }
-
-            val hiAvail = try {
-                ttsEngine.isLanguageAvailable(hiLocale) >= TextToSpeech.LANG_AVAILABLE ||
-                        ttsEngine.isLanguageAvailable(Locale("hi")) >= TextToSpeech.LANG_AVAILABLE
-            } catch (e: Exception) {
-                false
-            }
-
-            val enAvail = try {
-                ttsEngine.isLanguageAvailable(enLocale) >= TextToSpeech.LANG_AVAILABLE ||
-                        ttsEngine.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE
-            } catch (e: Exception) {
-                false
-            }
-
-            val voiceCount = try {
-                ttsEngine.voices?.size ?: 0
-            } catch (e: Exception) {
-                0
-            }
-
-            val isReady = teAvail || hiAvail || enAvail
+            val teAvail = LocalOfflineTtsEngine.isVoicePackInstalled(context, "te")
+            val hiAvail = LocalOfflineTtsEngine.isVoicePackInstalled(context, "hi")
+            val enAvail = LocalOfflineTtsEngine.isVoicePackInstalled(context, "en")
+            val installedCount = listOf(teAvail, hiAvail, enAvail).count { it }
+            val isReady = installedCount > 0
 
             val statusMsg = buildString {
-                append("TTS Ready: $isReady. ")
-                append("Telugu: ${if (teAvail) "Available" else "Missing"}, ")
-                append("Hindi: ${if (hiAvail) "Available" else "Missing"}, ")
-                append("English: ${if (enAvail) "Available" else "Missing"}. ")
-                if (voiceCount > 0) append("($voiceCount voices installed)")
+                append("Local Piper VITS TTS Ready: $isReady. ")
+                append("Telugu: ${if (teAvail) "READY" else "NOT INSTALLED"}, ")
+                append("Hindi: ${if (hiAvail) "READY" else "NOT INSTALLED"}, ")
+                append("English: ${if (enAvail) "READY" else "NOT INSTALLED"}")
             }
 
             return OfflineTtsStatus(
-                isInitialized = true,
+                isInitialized = isReady || ttsEngine != null,
                 isReady = isReady,
                 teluguAvailable = teAvail,
                 hindiAvailable = hiAvail,
                 englishAvailable = enAvail,
-                installedVoicesCount = voiceCount,
+                installedVoicesCount = installedCount,
                 statusMessage = statusMsg
             )
         }
@@ -487,11 +431,13 @@ class OfflineSpeechService(
                     speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).apply {
                         setRecognitionListener(createRecognitionListener())
                     }
+                    isUsingOnDeviceRecognizer = true
                 } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
                     Log.i(tag, "Using standard SpeechRecognizer")
                     speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
                         setRecognitionListener(createRecognitionListener())
                     }
+                    isUsingOnDeviceRecognizer = false
                 } else {
                     Log.w(tag, "SpeechRecognizer is unavailable on this device.")
                 }
@@ -617,22 +563,44 @@ class OfflineSpeechService(
 
             val isNetworkRelatedError = error == SpeechRecognizer.ERROR_NETWORK ||
                     error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
-                    error == SpeechRecognizer.ERROR_SERVER
+                    error == SpeechRecognizer.ERROR_SERVER ||
+                    error == 11 // ERROR_SERVER_DISCONNECTED
 
-            val msg = if (isNetworkRelatedError || isOffline && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                // Graceful localized offline language pack missing notification
+            val isOfflinePackMissing = (error == 13 || // ERROR_LANGUAGE_NOT_SUPPORTED
+                    error == 14 || // ERROR_LANGUAGE_UNAVAILABLE
+                    error == 12 || // ERROR_CANNOT_CHECK_SUPPORT
+                    (isOffline && isNetworkRelatedError)) &&
+                    currentLanguage == IvrLanguage.ENGLISH
+
+            _isOfflineModelMissing.value = isOfflinePackMissing
+
+            if (isUsingOnDeviceRecognizer && !isAirplaneMode && NetworkObserver.isNetworkAvailable(context)) {
+                Log.i(tag, "On-device ASR failed ($error). Auto-recovering to online recognizer...")
+                initSpeechRecognizer(preferOnDevice = false)
+                mainHandler.postDelayed({
+                    startListeningInternal(currentLanguage, isOfflineMode = false, isRetry = true)
+                }, 150)
+                return
+            }
+
+            val msg = if (isOfflinePackMissing) {
                 IvrAudioPrompts.getOfflinePackMissingPrompt(currentLanguage)
+            } else if (isNetworkRelatedError) {
+                when (currentLanguage) {
+                    IvrLanguage.TELUGU -> "ఇంటర్నెట్ కనెక్షన్ సమస్య. దయచేసి మళ్ళీ ప్రయత్నించండి."
+                    IvrLanguage.HINDI -> "नेटवर्क कनेक्शन त्रुटि। कृपया पुनः प्रयास करें।"
+                    IvrLanguage.ENGLISH -> "Network connection error. Please try again."
+                }
             } else {
                 when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH -> IvrAudioPrompts.getNoSpeechPrompt(currentLanguage)
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> IvrAudioPrompts.getNoSpeechPrompt(currentLanguage)
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> IvrAudioPrompts.getNoSpeechPrompt(currentLanguage)
                     SpeechRecognizer.ERROR_AUDIO -> "Audio recording error. Check microphone."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> IvrAudioPrompts.getMicPermissionRequiredPrompt(currentLanguage)
                     else -> "Speech recognition error ($error)."
                 }
             }
 
-            Log.w(tag, "SpeechRecognizer error: $msg ($error)")
+            Log.w(tag, "SpeechRecognizer error: $msg ($error, isOffline=$isOffline, onDevice=$isUsingOnDeviceRecognizer)")
             _errorMessage.value = msg
             _assistantState.value = AssistantState.ERROR
             onSpeechStateChanged?.invoke(AssistantState.ERROR)
@@ -675,10 +643,17 @@ class OfflineSpeechService(
      * Start listening with genuine offline preferences and microphone permission checks.
      */
     fun startListening(language: IvrLanguage, isOfflineMode: Boolean = true) {
+        startListeningInternal(language, isOfflineMode, isRetry = false)
+    }
+
+    private fun startListeningInternal(language: IvrLanguage, isOfflineMode: Boolean, isRetry: Boolean) {
         stopSpeaking()
         currentLanguage = language
         _liveTranscription.value = ""
         _errorMessage.value = null
+        if (!isRetry) {
+            _isOfflineModelMissing.value = false
+        }
 
         // Check microphone permission
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -695,31 +670,74 @@ class OfflineSpeechService(
 
         mainHandler.post {
             try {
-                if (isOfflineMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-                ) {
+                val needsRecreate = speechRecognizer == null || (isOfflineMode != isUsingOnDeviceRecognizer && !isRetry)
+                if (needsRecreate) {
                     try {
                         speechRecognizer?.destroy()
-                        speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).apply {
+                    } catch (_: Exception) {}
+                    speechRecognizer = null
+
+                    if (isOfflineMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+                    ) {
+                        try {
+                            speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).apply {
+                                setRecognitionListener(createRecognitionListener())
+                            }
+                            isUsingOnDeviceRecognizer = true
+                        } catch (e: Exception) {
+                            Log.w(tag, "Fallback to standard SpeechRecognizer: ${e.message}")
+                            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+                                setRecognitionListener(createRecognitionListener())
+                            }
+                            isUsingOnDeviceRecognizer = false
+                        }
+                    } else {
+                        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
                             setRecognitionListener(createRecognitionListener())
                         }
-                    } catch (e: Exception) {
-                        Log.w(tag, "Fallback to standard SpeechRecognizer: ${e.message}")
-                        initSpeechRecognizer(preferOnDevice = false)
+                        isUsingOnDeviceRecognizer = false
                     }
-                } else if (speechRecognizer == null) {
-                    initSpeechRecognizer(preferOnDevice = false)
                 }
 
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.localeTag)
+                    putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                    putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", arrayOf(language.localeTag, "en-IN"))
+                    putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2500L)
                     if (isOfflineMode) {
                         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     }
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isOfflineMode && speechRecognizer != null && language == IvrLanguage.ENGLISH) {
+                    try {
+                        speechRecognizer?.checkRecognitionSupport(
+                            intent,
+                            ContextCompat.getMainExecutor(context),
+                            object : RecognitionSupportCallback {
+                                override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                                    val installed = recognitionSupport.installedOnDeviceLanguages
+                                    val supported = recognitionSupport.supportedOnDeviceLanguages
+                                    val isInstalled = installed.contains(language.localeTag)
+                                    val isSupported = supported.contains(language.localeTag)
+                                    if (!isInstalled && isSupported) {
+                                        try {
+                                            speechRecognizer?.triggerModelDownload(intent)
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                                override fun onError(errorCode: Int) {}
+                            }
+                        )
+                    } catch (_: Exception) {}
                 }
 
                 speechRecognizer?.startListening(intent)
@@ -728,6 +746,47 @@ class OfflineSpeechService(
                 _errorMessage.value = IvrAudioPrompts.getOfflinePackMissingPrompt(language)
                 _assistantState.value = AssistantState.ERROR
                 onSpeechStateChanged?.invoke(AssistantState.ERROR)
+            }
+        }
+    }
+
+    fun triggerOfflineModelDownload(language: IvrLanguage = currentLanguage) {
+        if (language != IvrLanguage.ENGLISH) {
+            // Telugu and Hindi offline speech packs decommissioned
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                val recognizer = speechRecognizer ?: SpeechRecognizer.createSpeechRecognizer(context)
+                val downloadIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
+                    putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                }
+                recognizer.triggerModelDownload(downloadIntent)
+                Log.i(tag, "Triggered model download for ${language.localeTag}")
+            } catch (e: Exception) {
+                Log.w(tag, "triggerModelDownload failed: ${e.message}")
+                openSpeechSettings()
+            }
+        } else {
+            openSpeechSettings()
+        }
+    }
+
+    fun openSpeechSettings() {
+        try {
+            val intent = Intent("android.settings.VOICE_INPUT_SETTINGS").apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val general = Intent(android.provider.Settings.ACTION_SETTINGS).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(general)
+            } catch (ex: Exception) {
+                Log.w(tag, "Failed to open settings: ${ex.message}")
             }
         }
     }

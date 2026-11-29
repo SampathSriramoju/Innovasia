@@ -30,10 +30,11 @@ interface OfflineKnowledgeDao {
           AND LOWER(TRIM(:crop)) NOT IN ('general', 'all', 'agri', 'farming', 'none', 'unknown', 'null', 'unspecified')
           AND (crop LIKE '%' || :crop || '%' OR :crop LIKE '%' || crop || '%') 
           AND (language = :lang OR :lang = '')
+        LIMIT 5
     """)
     suspend fun getKnowledgeByCropSync(crop: String, lang: String): List<OfflineKnowledgeEntity>
 
-    @Query("SELECT * FROM offline_knowledge WHERE category = :category AND language = :lang")
+    @Query("SELECT * FROM offline_knowledge WHERE category = :category AND language = :lang LIMIT 5")
     fun getKnowledgeByCategory(category: String, lang: String): Flow<List<OfflineKnowledgeEntity>>
 
     @Query("""
@@ -42,7 +43,7 @@ interface OfflineKnowledgeDao {
           AND TRIM(:query) != '' 
           AND (content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%' OR crop LIKE '%' || :query || '%') 
           AND (language = :lang OR :lang = '') 
-        LIMIT 10
+        LIMIT 5
     """)
     suspend fun searchLocalKnowledge(query: String, lang: String): List<OfflineKnowledgeEntity>
 

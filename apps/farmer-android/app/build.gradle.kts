@@ -10,7 +10,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-layout.buildDirectory.set(file("C:/temp/bolkisan-build/app"))
+layout.buildDirectory.set(file("D:/temp/bolkisan-build/app"))
 
 android {
     namespace = "com.bolkisan.farmer"
@@ -78,6 +78,9 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        jniLibs {
+            pickFirsts += listOf("**/libc++_shared.so")
         }
     }
     androidResources {
@@ -214,6 +217,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
+    // Google Play Services Location (FusedLocationProviderClient)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+
     // Networking
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
@@ -228,6 +234,14 @@ dependencies {
 
     // WorkManager (Low-Connectivity Background Sync)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // TensorFlow Lite On-Device Vision Runtime
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
+    implementation("org.tensorflow:tensorflow-lite-support:0.4.4")
+
+    // Sherpa-ONNX Offline ASR (IndicConformer / NeMo CTC) & Offline TTS (Piper VITS)
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    implementation("org.apache.commons:commons-compress:1.26.1")
 
     // Google LiteRT-LM Official On-Device SLM Runtime
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1") {

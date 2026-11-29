@@ -54,6 +54,7 @@ data class IVRLatencyTelemetry(
     val ttsFirstAudioMs: Long = 0L,
     val totalVoiceToVoiceMs: Long = 0L,
     val meets6SecSla: Boolean = true,
+    val meets4SecSla: Boolean = totalVoiceToVoiceMs < 4000L,
     val timestamp: Long = System.currentTimeMillis()
 )
 
@@ -428,6 +429,7 @@ class OfflineIVRManager(
 
             if (canRunSlm && slmEngine != null) {
                 val slmStart = SystemClock.elapsedRealtime()
+                var hasStreamedFirstAudio = false
                 val slmResult = slmEngine.executeOfflineInference(
                     query = trimmedQuery,
                     cropContext = bestMatch.crop,
@@ -436,7 +438,20 @@ class OfflineIVRManager(
                     language = lang,
                     asrLatencyMs = asrLatencyMs,
                     retrievalLatencyMs = retrievalElapsed,
-                    firstAudioTtsLatencyMs = 150L
+                    firstAudioTtsLatencyMs = 150L,
+                    onFirstSentenceAvailable = { firstChunk ->
+                        if (!hasStreamedFirstAudio) {
+                            hasStreamedFirstAudio = true
+                            // Trigger early first audio response playback
+                            val safeChunk = OfflineSafetyGate.sanitizeFarmerFriendlyAdvice(
+                                advice = firstChunk,
+                                verifiedContext = bestMatch.content,
+                                crop = bestMatch.crop,
+                                language = lang
+                            )
+                            speakMessage(safeChunk, lang)
+                        }
+                    }
                 )
                 inferenceMs = (SystemClock.elapsedRealtime() - slmStart).coerceAtLeast(1L)
                 rawResponseText = slmResult.responseText
@@ -1035,6 +1050,7 @@ class OfflineIVRManager(
             lower.contains("bengal gram") || lower.contains("chickpea") || lower.contains("శనగ") || lower.contains("चना") || lower.contains("chana") -> "Bengal Gram"
             lower.contains("maize") || lower.contains("corn") || lower.contains("మొక్కజొన్న") || lower.contains("మక్క") || lower.contains("मक्का") -> "Maize"
             lower.contains("turmeric") || lower.contains("పసుపు") || lower.contains("हल्दी") || lower.contains("haldi") -> "Turmeric"
+            lower.contains("vegetable") || lower.contains("vegetables") || lower.contains("కూరగాయ") || lower.contains("కూరగాయలు") || lower.contains("కూరగాయల") || lower.contains("सब्जी") || lower.contains("सब्जियां") || lower.contains("सब्जियों") -> "Vegetables"
             else -> null
         }
     }

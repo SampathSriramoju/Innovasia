@@ -190,11 +190,21 @@ export const CibrcPrescriptionBuilder: React.FC<CibrcPrescriptionBuilderProps> =
       <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">
         {/* Step 1: Active Ingredient & Trade Name Picker */}
         <div className="space-y-3">
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            1. Select CIBRC-Approved Active Ingredient & Trade Name
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+              1. Select CIBRC-Approved Active Ingredient & Trade Name
+            </label>
+            {CIBRC_DATABASE.filter(r => r.target_crop.toLowerCase().includes(cropLower) || cropLower.includes(r.target_crop.toLowerCase())).length === 0 && (
+              <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-medium">
+                Showing all registered CIBRC formulations
+              </span>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {CIBRC_DATABASE.filter(record => record.target_crop.toLowerCase().includes(cropLower) || cropLower.includes(record.target_crop.toLowerCase())).map((record) => {
+            {(CIBRC_DATABASE.filter(record => record.target_crop.toLowerCase().includes(cropLower) || cropLower.includes(record.target_crop.toLowerCase())).length > 0
+              ? CIBRC_DATABASE.filter(record => record.target_crop.toLowerCase().includes(cropLower) || cropLower.includes(record.target_crop.toLowerCase()))
+              : CIBRC_DATABASE
+            ).map((record) => {
               const isSelected = selectedPesticideId === record.id;
               const isCropMatch = record.target_crop.toLowerCase().includes(cropLower);
 

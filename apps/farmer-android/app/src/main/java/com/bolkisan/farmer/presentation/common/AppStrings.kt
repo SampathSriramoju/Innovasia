@@ -198,10 +198,46 @@ class AppStrings(val code: String) {
         "टिकट नंबर: $ticket\nविस्तार अधिकारी समीक्षा कर समाधान देंगे।",
         "Ticket number: $ticket\nThe extension officer will review and provide a solution."
     )
-    val escalateButton get() = t(
-        "అధికారికి పంపు",
-        "कृषि अधिकारी को भेजें",
-        "Escalate to Human Officer"
+    val farmerQuestion get() = t(
+        "రైతు ప్రశ్న",
+        "किसान का प्रश्न",
+        "Farmer Question"
+    )
+    val escalateButton get() = escalateToOfficer
+    val escalateToOfficer get() = t(
+        "అధికారికి పంపండి",
+        "अधिकारी को भेजें",
+        "Escalate to Officer"
+    )
+    fun sentToOfficerBadge(ticket: String): String = t(
+        "🧑‍🌾 అధికారికి పంపబడింది • $ticket",
+        "🧑‍🌾 अधिकारी को भेजा गया • $ticket",
+        "🧑‍🌾 Sent to Officer • $ticket"
+    )
+    fun officerRepliedBadge(ticket: String): String = t(
+        "✅ అధికారి సమాధానం ఇచ్చారు • $ticket",
+        "✅ अधिकारी ने उत्तर दिया • $ticket",
+        "✅ Officer Replied • $ticket"
+    )
+    fun pendingSyncBadge(ticket: String): String = t(
+        "⏳ సింక్ పెండింగ్ • $ticket",
+        "⏳ सिंक लंबित • $ticket",
+        "⏳ Pending Sync • $ticket"
+    )
+    val offlineEscalateSavedToast get() = t(
+        "మీ అభ్యర్థన సేవ్ చేయబడింది. ఇంటర్నెట్ పునరుద్ధరించబడినప్పుడు ఇది ఆటోమేటిక్‌గా వ్యవసాయ విస్తరణ అధికారికి పంపబడుతుంది.",
+        "आपका अनुरोध सहेजा गया है। इंटरनेट कनेक्टिविटी बहाल होने पर इसे स्वचालित रूप से विस्तार अधिकारी को भेज दिया जाएगा।",
+        "Your request has been saved. It will be sent to the extension officer automatically when internet connectivity is restored."
+    )
+    fun escalatedTicketToast(ticket: String): String = t(
+        "అధికారికి పంపబడింది: $ticket",
+        "अधिकारी को भेजा गया: $ticket",
+        "Escalated: $ticket"
+    )
+    fun escalationFailedToast(error: String): String = t(
+        "అధికారికి పంపడం విఫలమైంది: $error",
+        "अधिकारी को भेजना विफल रहा: $error",
+        "Escalation failed: $error"
     )
     val escalationFailed get() = t(
         "అధికారికి పంపడం విఫలమైంది. దయచేసి మళ్ళీ ప్రయత్నించండి.",
@@ -597,6 +633,65 @@ class AppStrings(val code: String) {
         "अधिकारी की सलाह:",
         "Officer prescription:"
     )
+
+    // ------------------------------------------------------------- bottom navigation
+    val tabHome get() = t("హోమ్", "होम", "Home")
+    val tabMyFarm get() = t("నా పొలం", "मेरा खेत", "My Farm")
+    val tabMandi get() = t("మండీ", "मंडी", "Mandi")
+    val tabHistory get() = t("చరిత్ర", "इतिहास", "History")
+
+    // ------------------------------------------------------------- my farm
+    val myFarmTitle get() = t("నా పొలం డాష్‌బోర్డ్", "मेरा खेत डैशबोर्ड", "My Farm Dashboard")
+    val myFarmSubtitle get() = t("రైతు సమాచారం & వ్యవసాయ వివరాలు", "किसान विवरण और कृषि जानकारी", "Farmer Profile & Agricultural Details")
+    val profileCompletionLabel get() = t("ప్రొఫైల్ పూర్తి స్థితి", "प्रोफ़ाइल पूर्णता", "Profile Completion")
+    val farmerDetailsHeader get() = t("రైతు వివరాలు", "किसान का विवरण", "Farmer Details")
+    val fullNameLabel get() = t("పూర్తి పేరు", "पूरा नाम", "Full Name")
+    val farmLocationHeader get() = t("పొలం స్థానం", "खेत का स्थान", "Farm Location")
+    val stateLabel get() = t("రాష్ట్రం", "राज्य", "State")
+    val districtLabel get() = t("జిల్లా", "ज़िला", "District")
+    val mandalLabel get() = t("మండలం / బ్లాక్", "तहसील / ब्लॉक", "Mandal / Block")
+    val villageLabel get() = t("గ్రామం / ఊరు", "गाँव", "Village / Town")
+    val pincodeLabel get() = t("పిన్‌కోడ్", "पिन कोड", "Pincode")
+    val useCurrentLocationBtn get() = t("ప్రస్తుత GPS స్థానాన్ని ఉపయోగించండి", "वर्तमान GPS स्थान उपयोग करें", "Use My Current Location")
+    val editLocationManually get() = t("స్థానాన్ని మాన్యువల్‌గా మార్చండి", "स्थान मैन्युअल बदलें", "Edit Location Manually")
+    val agriculturalDetailsHeader get() = t("వ్యవసాయ వివరాలు", "कृषि विवरण", "Agricultural Details")
+    val landSizeLabel get() = t("భూమి విస్తీర్ణం (ఎకరాలు)", "भूमि का आकार (एकड़)", "Total Land (Acres)")
+    val soilTypeHeader get() = t("నేల రకం", "मिट्टी का प्रकार", "Soil Type")
+    val irrigationHeader get() = t("నీటిపారుదల వనరు", "सिंचाई स्रोत", "Irrigation Source")
+    val seasonHeader get() = t("పంట సీజన్", "फसल का मौसम", "Farming Season")
+    val currentCropsHeader get() = t("ప్రస్తుత పంటలు", "वर्तमान फसलें", "Current Crops")
+    val addCropBtn get() = t("+ పంటను జోడించండి", "+ फसल जोड़ें", "+ Add Crop")
+    val editCropBtn get() = t("సవరించండి", "संपादित करें", "Edit")
+    val deleteCropBtn get() = t("తొలగించండి", "हटाएं", "Delete")
+    val cropNameLabel get() = t("పంట పేరు", "फसल का नाम", "Crop Name")
+    val cropVarietyLabel get() = t("పంట రకం / వెరైటీ", "फसल की किस्म", "Crop Variety")
+    val sowingDateLabel get() = t("విత్తిన తేదీ", "बुवाई की तारीख", "Sowing Date")
+    val saveProfileBtn get() = t("ప్రొఫైల్ సేవ్ చేయండి", "प्रोफ़ाइल सुरक्षित करें", "Save Farm Profile")
+    val profileSavedSuccess get() = t("మీ పొలం వివరాలు విజయవంతంగా భద్రపరచబడ్డాయి!", "खेत का विवरण सफलतापूर्वक सहेजा गया!", "Farm profile saved successfully!")
+    val savedFarmLocationBadge get() = t("భద్రపరిచిన పొలం స్థానం", "सुरक्षित खेत स्थान", "Saved Farm Location")
+    val liveGpsFixBadge get() = t("లైవ్ GPS స్థానం", "लाइव GPS स्थान", "Live GPS Fix")
+    val logoutBtn get() = t("లాగ్ అవుట్", "लॉग आउट", "Logout")
+    val logoutConfirmTitle get() = t("లాగ్ అవుట్ చేయాలా?", "क्या आप लॉग आउट करना चाहते हैं?", "Confirm Logout")
+    val logoutConfirmMsg get() = t("మీరు ఖచ్చితంగా లాగ్ అవుట్ చేయాలనుకుంటున్నారా?", "क्या आप वाकई लॉग आउट करना चाहते हैं?", "Are you sure you want to log out of Bol Kisan?")
+
+    // ------------------------------------------------------------- mandi
+    val mandiDashboardTitle get() = t("సమీప APMC మండీలు", "निकटवर्ती APMC मंडियां", "Nearby APMC Mandis")
+    val searchCommodityHint get() = t("పంట లేదా జిల్లాల ధరలు శోధించండి...", "फसल या मंडी खोजें...", "Search commodity or market...")
+    val distanceKmLabel get() = t("కి.మీ దూరం", "कि.मी. दूरी", "km away")
+    val modalPriceLabel get() = t("సగటు మోడల్ ధర", "मॉडल भाव", "Modal Price")
+    val minMaxPriceLabel get() = t("కనీసం - గరిష్టం", "न्यूनतम - अधिकतम", "Min - Max")
+    val priceDateLabel get() = t("తేదీ", "तारीख", "Date")
+    val freshnessLabel get() = t("నవీకరణ", "अपडेट", "Updated")
+    val refreshMandiBtn get() = t("తాజా ధరలను పొందండి", "ताज़ा भाव लोड करें", "Refresh Mandi Prices")
+    val perQuintalLabel get() = t("క్వింటాల్‌కు", "प्रति क्विंटल", "per Quintal")
+    val noMandiPricesFound get() = t("ఈ పంటకు సమీప మార్కెట్లలో ధరలు అందుబాటులో లేవు", "इस फसल का कोई मंडी रिकॉर्ड नहीं मिला", "No market records found for this commodity.")
+
+    // ------------------------------------------------------------- history
+    val historyTitle get() = t("సలహాల చరిత్ర", "सलाह इतिहास", "Advisory History")
+    val historySubtitle get() = t("మీరు గతంలో అడిగిన ప్రశ్నలు మరియు AI సమాధానాలు", "आपके पिछले प्रश्न और उत्तर", "Your past questions and AI advisories")
+    val clearHistoryBtn get() = t("చరిత్ర క్లియర్ చేయండి", "इतिहास साफ़ करें", "Clear History")
+    val noHistoryText get() = t("ఇంకా ఎలాంటి సలహా చరిత్ర లేదు. ప్రశ్న అడగండి!", "कोई इतिहास उपलब्ध नहीं है। प्रश्न पूछें!", "No advisory history yet. Ask a question to begin!")
+    val replayAudio get() = t("వినండి", "सुनें", "Play Audio")
 }
 
 fun appStrings(language: String): AppStrings = AppStrings(

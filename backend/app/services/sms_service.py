@@ -372,7 +372,7 @@ class MockSMSProvider:
         try:
             from sqlalchemy import func
             from app.database.session import SessionLocal
-            from app.database.models import AgriculturalTicket, TicketMessage, User, Crop
+            from app.database.models import AgriculturalTicket, TicketMessage, User, Crop, FarmerProfile
             clean_digits = re.sub(r'\D', '', sender_number)
             with SessionLocal() as db:
                 user = db.query(User).filter(
@@ -383,9 +383,27 @@ class MockSMSProvider:
                 if not user:
                     user = db.query(User).filter(User.role == "farmer").first()
                 if not user:
-                    user = db.query(User).first()
+                    user = User(
+                        phone_number=sender_number,
+                        full_name=f"Farmer ({sender_number})",
+                        role="farmer",
+                        preferred_lang="te",
+                        is_active=True,
+                        is_verified=True
+                    )
+                    db.add(user)
+                    db.flush()
+                    profile = FarmerProfile(
+                        user_id=user.id,
+                        state="Telangana",
+                        district="Warangal",
+                        mandal="Geesugonda",
+                        village="Dharmaram"
+                    )
+                    db.add(profile)
+                    db.flush()
 
-                farmer_id = user.id if user else str(uuid.uuid4())
+                farmer_id = user.id
                 crop_obj = None
                 if crop:
                     crop_obj = db.query(Crop).filter(
@@ -395,10 +413,10 @@ class MockSMSProvider:
                     ).first()
 
                 farmer_profile = user.farmer_profile if user else None
-                state = farmer_profile.state if farmer_profile else "Telangana"
-                district = farmer_profile.district if farmer_profile else "Warangal"
-                mandal = farmer_profile.mandal if farmer_profile else "Geesugonda"
-                village = farmer_profile.village if farmer_profile else "Dharmaram"
+                state = farmer_profile.state if (farmer_profile and farmer_profile.state) else "Telangana"
+                district = farmer_profile.district if (farmer_profile and farmer_profile.district) else "Warangal"
+                mandal = farmer_profile.mandal if (farmer_profile and farmer_profile.mandal) else "Geesugonda"
+                village = farmer_profile.village if (farmer_profile and farmer_profile.village) else "Dharmaram"
 
                 ticket = AgriculturalTicket(
                     ticket_number=ticket_num,
@@ -701,11 +719,24 @@ class MockSMSProvider:
         reply_text = ""
         is_safe = safety_decision.is_safe
 
-        if safety_decision.needs_escalation:
+        user_wants_escalation = any(
+            w in inbound_text.lower() for w in [
+                "officer", "mao", "escalate", "agent", "human", "representative", "help",
+                "అధికారి", "వ్యవసాయ అధికారి", "మావో",
+                "अधिकारी", "कृषि अधिकारी", "बात कराओ"
+            ]
+        )
+
+        if safety_decision.needs_escalation or user_wants_escalation:
             # Immediate Statutory Safety Escalation with Tracking Ticket persisted to database
+            reason = (
+                safety_decision.escalation_reason
+                if safety_decision.needs_escalation
+                else "Farmer requested direct Extension Officer consultation via SMS"
+            )
             ticket_number, ticket_id = self._create_escalation_ticket(
                 sender_number=norm_phone,
-                reason=safety_decision.escalation_reason or "SMS Safety Gate: Unapproved chemical or dosage",
+                reason=reason,
                 query_transcript=inbound_text,
                 crop=effective_crop
             )
@@ -713,19 +744,25 @@ class MockSMSProvider:
 
             if resolved_lang == "te":
                 reply_text = (
-                    f"⚠️ భద్రతా హెచ్చరిక: రసాయనం/మోతాదు CIBRC ఆమోదం పొందలేదు. "
+                    f"మీ ప్రశ్న మండల వ్యవసాయ అధికారికి (MAO) పంపబడింది. టికెట్ నం: {ticket_number}. అధికారి త్వరలో సమీక్షిస్తారు."
+                    if user_wants_escalation and not safety_decision.needs_escalation
+                    else f"⚠️ భద్రతా హెచ్చరిక: రసాయనం/మోతాదు CIBRC ఆమోదం పొందలేదు. "
                     f"మీ ప్రశ్న మండల వ్యవసాయ అధికారికి (MAO) పంపబడింది. "
                     f"టికెట్ నం: {ticket_number}. పంట నష్టం నివారించండి."
                 )
             elif resolved_lang == "hi":
                 reply_text = (
-                    f"⚠️ सुरक्षा चेतावनी: यह कीटनाशक/मात्रा CIBRC द्वारा स्वीकृत नहीं है। "
+                    f"आपका प्रश्न कृषि अधिकारी को भेज दिया गया है। टिकट: {ticket_number}। कृषि अधिकारी शीघ्र संपर्क करेंगे।"
+                    if user_wants_escalation and not safety_decision.needs_escalation
+                    else f"⚠️ सुरक्षा चेतावनी: यह कीटनाशक/मात्रा CIBRC द्वारा स्वीकृत नहीं है। "
                     f"प्रश्न कृषि अधिकारी को भेज दिया गया है। "
                     f"टिकट: {ticket_number}। गलत छिड़काव से फसल बचाएं।"
                 )
             else:
                 reply_text = (
-                    f"⚠️ Safety Warning: Chemical or dose not approved in official CIBRC records. "
+                    f"Your inquiry has been escalated to your Mandal Agricultural Extension Officer. Ticket: {ticket_number}."
+                    if user_wants_escalation and not safety_decision.needs_escalation
+                    else f"⚠️ Safety Warning: Chemical or dose not approved in official CIBRC records. "
                     f"Escalated to Extension Officer. Ticket: {ticket_number}. Avoid unverified spray."
                 )
             reply_text = format_sms_text(reply_text, max_chars=320)
@@ -742,13 +779,16 @@ class MockSMSProvider:
             gemini_success = False
             try:
                 if gemini_service.is_text_available():
-                    ai_result = await gemini_service.generate_agricultural_response(
-                        query=inbound_text,
-                        retrieved_contexts=rag_chunks,
-                        language=resolved_lang,
-                        safety_context=safety_context,
-                        query_analysis=analysis,
-                        conversation_history=formatted_history
+                    ai_result = await asyncio.wait_for(
+                        gemini_service.generate_agricultural_response(
+                            query=inbound_text,
+                            retrieved_contexts=rag_chunks,
+                            language=resolved_lang,
+                            safety_context=safety_context,
+                            query_analysis=analysis,
+                            conversation_history=formatted_history
+                        ),
+                        timeout=3.5
                     )
                     candidate_text = ai_result.get("text", "")
                     # Post generation safety validation

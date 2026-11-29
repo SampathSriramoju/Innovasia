@@ -693,5 +693,9 @@ class OfflineReliabilitySpecialistTest {
         override suspend fun clearAll() {
             prices.clear()
         }
+
+        override suspend fun deleteInvalidPrices() {
+            prices.removeAll { it.modalPrice <= 0 || it.minPrice <= 0 || it.maxPrice <= 0 }
+        }
     }
 }

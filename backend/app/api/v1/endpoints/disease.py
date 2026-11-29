@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from PIL import Image
 
 from app.core.logging import logger
-from app.core.security import get_current_user_payload
+from app.core.security import get_current_user_payload, get_optional_current_user_payload
 from app.database.session import get_db
 from app.database.models import User, Crop, AgriculturalTicket
 from app.safety.safety_gate import safety_gate
@@ -30,7 +30,7 @@ STATIC_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 # Confidence threshold as mandated: >= 0.80 is verified diagnosis, < 0.80 triggers auto-escalation
 CONFIDENCE_THRESHOLD = 0.80
 
-# Known multimodal disease signatures
+# Known multimodal disease signatures with crop-aware resolution
 DISEASE_CATALOG = {
     "leaf_spot": {
         "disease_name": "Bacterial Blight / Angular Leaf Spot",
@@ -73,23 +73,79 @@ DISEASE_CATALOG = {
         ]
     },
     "blight": {
-        "disease_name": "Early Blight",
-        "default_crop": "Tomato",
-        "pathogen_type": "Fungal (Alternaria solani)",
-        "symptoms": "Concentric dark brown rings ('target board' appearance) on lower leaves first. Collar rot on stems, dark sunken leathery lesions at stem end of fruits.",
+        "disease_name": "Bacterial Blight / Sheath Blight / Early Blight",
+        "default_crop": "Cotton",  # In Telangana context, blight defaults to Cotton Bacterial Blight or Rice BLB, never blindly Tomato
+        "pathogen_type": "Bacterial / Fungal host-specific",
+        "crop_variants": {
+            "Cotton": {
+                "disease_name": "Bacterial Blight / Angular Leaf Spot",
+                "default_crop": "Cotton",
+                "pathogen_type": "Bacterial (Xanthomonas citri pv. malvacearum)",
+                "symptoms": "Small, water-soaked, angular spots on leaves bounded by veins. Spots turn dark brown to black. Progresses to 'blackarm' on stems and boll rot.",
+                "cultural_remedies": [
+                    "Use disease-free certified seeds and acid delinting with concentrated H2SO4 (100ml/kg seed).",
+                    "Prompt destruction and burning of infected crop residues to eliminate overwintering bacterial inoculum.",
+                    "Avoid excessive split doses of nitrogenous fertilizers; maintain balanced potassium nutrition.",
+                    "Practice crop rotation with non-host crops (cereals, pulses)."
+                ],
+                "biological_remedies": [
+                    "Seed treatment with Pseudomonas fluorescens @ 10g/kg seed.",
+                    "Foliar spray of Bacillus subtilis @ 5g/L at early symptom development."
+                ],
+                "citations": [
+                    {"collection_id": "KB04", "document_id": "d1000000-0000-0000-0000-000000000002", "source_org": "Directorate of Plant Protection (DPPQS)"},
+                    {"collection_id": "KB06", "document_id": "doc-kb06-001", "source_org": "NCIPM"}
+                ]
+            },
+            "Rice / Paddy": {
+                "disease_name": "Bacterial Leaf Blight / Sheath Blight",
+                "default_crop": "Rice / Paddy",
+                "pathogen_type": "Bacterial (Xanthomonas oryzae) / Fungal (Rhizoctonia solani)",
+                "symptoms": "Water-soaked streaks starting at leaf tips expanding into wavy lesions, or oval greenish-grey lesions on leaf sheaths near waterline.",
+                "cultural_remedies": [
+                    "Provide 30 cm alleyways every 2-3 meters in transplanted paddy fields to improve aeration.",
+                    "Withhold top dressing of nitrogenous fertilizers upon first symptom appearance.",
+                    "Drain stagnant water from infected plots; do not channel drain water into healthy fields."
+                ],
+                "biological_remedies": [
+                    "Foliar spray of fresh cow dung extract supernatant (20%) or Pseudomonas fluorescens @ 5g/L on foliage."
+                ],
+                "citations": [
+                    {"collection_id": "KB04", "document_id": "d1000000-0000-0000-0000-000000000001", "source_org": "Directorate of Plant Protection (DPPQS)"},
+                    {"collection_id": "KB06", "document_id": "doc-kb06-002", "source_org": "NCIPM"}
+                ]
+            },
+            "Tomato": {
+                "disease_name": "Early Blight",
+                "default_crop": "Tomato",
+                "pathogen_type": "Fungal (Alternaria solani)",
+                "symptoms": "Concentric dark brown rings ('target board' appearance) on lower leaves first. Collar rot on stems, dark sunken leathery lesions at stem end of fruits.",
+                "cultural_remedies": [
+                    "Stake plants securely on trellises to keep foliage away from soil splash.",
+                    "Prune bottom 2-3 suckers and senescent leaves to improve air circulation.",
+                    "Use drip irrigation instead of overhead sprinklers to minimize leaf wetness duration.",
+                    "Crop rotation with non-solanaceous crops (pulses, cereals, green manure)."
+                ],
+                "biological_remedies": [
+                    "Seed treatment with Trichoderma harzianum @ 10g/kg seed.",
+                    "Foliar spray of Bacillus subtilis @ 5g/L during cloudy humid weather."
+                ],
+                "citations": [
+                    {"collection_id": "KB04", "document_id": "d1000000-0000-0000-0000-000000000003", "source_org": "Directorate of Plant Protection (DPPQS)"},
+                    {"collection_id": "KB06", "document_id": "doc-kb06-004", "source_org": "NCIPM"}
+                ]
+            }
+        },
+        "symptoms": "Angular water-soaked spots bounded by veins (Cotton) or wavy margin lesions (Rice) or concentric target rings (Tomato).",
         "cultural_remedies": [
-            "Stake plants securely on trellises to keep foliage away from soil splash.",
-            "Prune bottom 2-3 suckers and senescent leaves to improve air circulation.",
-            "Use drip irrigation instead of overhead sprinklers to minimize leaf wetness duration.",
-            "Crop rotation with non-solanaceous crops (pulses, cereals, green manure)."
+            "Maintain strict field sanitation, collect and burn diseased plant debris.",
+            "Avoid excessive split doses of urea; maintain balanced nutrition."
         ],
         "biological_remedies": [
-            "Seed treatment with Trichoderma harzianum @ 10g/kg seed.",
-            "Foliar spray of Bacillus subtilis @ 5g/L during cloudy humid weather."
+            "Foliar spray of Bacillus subtilis @ 5g/L or Pseudomonas fluorescens @ 5g/L on standing crop."
         ],
         "citations": [
-            {"collection_id": "KB04", "document_id": "d1000000-0000-0000-0000-000000000003", "source_org": "Directorate of Plant Protection (DPPQS)"},
-            {"collection_id": "KB06", "document_id": "doc-kb06-004", "source_org": "NCIPM"}
+            {"collection_id": "KB04", "document_id": "d1000000-0000-0000-0000-000000000002", "source_org": "Directorate of Plant Protection (DPPQS)"}
         ]
     },
     "chlorosis": {
@@ -152,6 +208,21 @@ DISEASE_CATALOG = {
         ]
     }
 }
+
+def resolve_disease_catalog(disease_key: str, crop_name: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Resolves disease catalog entry with crop context.
+    Prevents blind fallback to Tomato if crop is Cotton or Rice.
+    """
+    entry = DISEASE_CATALOG.get(disease_key)
+    if not entry:
+        return {}
+    if "crop_variants" in entry and crop_name:
+        clean_crop = crop_name.lower().strip()
+        for variant_crop, variant_data in entry["crop_variants"].items():
+            if variant_crop.lower() in clean_crop or clean_crop in variant_crop.lower():
+                return variant_data
+    return entry
 
 
 # Maximum allowed image upload size: 10MB
@@ -706,10 +777,30 @@ async def diagnose_crop_disease(
 @router.get("/images/{filename}")
 async def get_disease_image(
     filename: str,
-    current_user: Dict[str, Any] = Depends(get_current_user_payload)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user_payload)
 ):
     safe_name = Path(filename).name
+    # Check primary API static uploads dir first, fallback to app static uploads dir
     image_path = STATIC_UPLOADS_DIR / safe_name
-    if not image_path.exists() or not image_path.is_file():
-        raise HTTPException(status_code=404, detail="Image not found")
-    return FileResponse(str(image_path))
+    if not (image_path.exists() and image_path.is_file()):
+        fallback_path = Path(__file__).resolve().parent.parent.parent.parent / "static" / "uploads" / "diseases" / safe_name
+        if fallback_path.exists() and fallback_path.is_file():
+            image_path = fallback_path
+        else:
+            raise HTTPException(status_code=404, detail="Crop inspection image not found")
+
+    ext = safe_name.split(".")[-1].lower() if "." in safe_name else "jpg"
+    mime_types = {
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp",
+        "gif": "image/gif"
+    }
+    media_type = mime_types.get(ext, "image/jpeg")
+
+    return FileResponse(
+        str(image_path),
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=86400"}
+    )

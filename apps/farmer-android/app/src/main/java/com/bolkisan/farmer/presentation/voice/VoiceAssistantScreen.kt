@@ -36,6 +36,7 @@ import com.bolkisan.farmer.data.remote.models.VoiceAnswerDto
 import com.bolkisan.farmer.data.repository.BolKisanRepository
 import com.bolkisan.farmer.domain.voice.AssistantState
 import com.bolkisan.farmer.domain.voice.VoiceAssistantManager
+import com.bolkisan.farmer.presentation.common.FarmerFormattedAdvisoryText
 import com.bolkisan.farmer.presentation.common.NetworkStatusBar
 import com.bolkisan.farmer.presentation.common.appStrings
 import com.bolkisan.farmer.presentation.common.localizedCropName
@@ -82,6 +83,7 @@ fun VoiceAssistantScreen(
     val isSpeaking by voiceManager.isSpeaking.collectAsState()
     val isMuted by voiceManager.isMuted.collectAsState()
     val voiceError by voiceManager.errorMessage.collectAsState()
+    val isOfflineModelMissing by voiceManager.isOfflineModelMissing.collectAsState()
 
     // Pulsing animation for microphone
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -233,24 +235,67 @@ fun VoiceAssistantScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Info,
-                            contentDescription = null,
-                            tint = Color(0xFFD97706),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = voiceError ?: "",
-                            fontSize = 12.sp,
-                            color = Color(0xFF92400E),
-                            fontWeight = FontWeight.Medium,
-                            lineHeight = 17.sp
-                        )
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Info,
+                                contentDescription = null,
+                                tint = Color(0xFFD97706),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = voiceError ?: "",
+                                fontSize = 12.sp,
+                                color = Color(0xFF92400E),
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (currentLang) {
+                                    "te" -> "మళ్ళీ ప్రయత్నించండి"
+                                    "hi" -> "पुनः प्रयास करें"
+                                    else -> "Retry"
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestGreenPrimary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFDCFCE7))
+                                    .clickable { handleMicTapped() }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+
+                            if (isOfflineModelMissing) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = when (currentLang) {
+                                        "te" -> "ఆఫ్‌లైన్ వాయిస్ AI మోడల్స్"
+                                        "hi" -> "ऑफ़लाइन वॉयस AI मॉडल"
+                                        else -> "Offline Voice Models"
+                                    },
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF14532D),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFFE0E7FF))
+                                        .clickable { onBack() }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -392,11 +437,7 @@ fun VoiceAssistantScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = when (currentLang) {
-                                        "te" -> "రైతు ప్రశ్న"
-                                        "hi" -> "किसान का प्रश्न"
-                                        else -> "Farmer Question"
-                                    },
+                                    text = strings.farmerQuestion,
                                     fontSize = 10.sp,
                                     color = Color.White.copy(alpha = 0.8f),
                                     fontWeight = FontWeight.SemiBold
@@ -444,12 +485,11 @@ fun VoiceAssistantScreen(
                                 )
                             }
 
-                            Text(
+                            FarmerFormattedAdvisoryText(
                                 text = ans.responseText,
-                                fontSize = 14.sp,
-                                color = DarkEarthFg,
-                                modifier = Modifier.padding(top = 8.dp),
-                                lineHeight = 20.sp
+                                baseFontSize = 15.5.sp,
+                                contrastColor = Color(0xFF0F172A),
+                                modifier = Modifier.padding(top = 8.dp)
                             )
 
                             ans.reason?.let {
@@ -511,12 +551,11 @@ fun VoiceAssistantScreen(
 
                             val cleanedDisplay = ans.responseText.trim()
 
-                            Text(
+                            FarmerFormattedAdvisoryText(
                                 text = cleanedDisplay,
-                                fontSize = 14.sp,
-                                color = DarkEarthFg,
-                                modifier = Modifier.padding(top = 10.dp),
-                                lineHeight = 21.sp
+                                baseFontSize = 16.sp,
+                                contrastColor = Color(0xFF0F172A),
+                                modifier = Modifier.padding(top = 10.dp)
                             )
 
                             if (!ans.citations.isNullOrEmpty()) {

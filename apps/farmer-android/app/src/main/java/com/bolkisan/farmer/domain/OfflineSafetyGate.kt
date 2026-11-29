@@ -137,15 +137,15 @@ object OfflineSafetyGate {
         "ridge gourd", "snake gourd", "ash gourd", "pumpkin", "watermelon", "muskmelon",
         "beans", "french beans", "cluster beans", "peas", "green peas",
         "spinach", "palak", "coriander", "methi", "fenugreek", "vegetable", "vegetables",
-        "కూరగాయలు", "టమోటా", "మిరప", "వంకాయ", "బెండకాయ", "సొరకాయ",
-        "सब्जी", "सब्जियां", "टमाटर", "मिर्च", "बैंगन", "भिंडी"
+        "కూరగాయలు", "కూరగాయల", "కూరగాయ", "టమోటా", "మిరప", "వంకాయ", "బెండకాయ", "సొరకాయ",
+        "सब्जी", "सब्जियां", "सब्जियों", "सब्जि", "टमाटर", "मिर्च", "बैंगन", "भिंडी"
     )
 
     private val TANK_MIX_PATTERNS = listOf(
-        Pattern.compile("""\b(?:mix|mixing|tank\s*mix|tank-mix|tank-mixed|cocktail|combine)\b.*\b(?:and|\+|with|in\s*the\s*same)\b""", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("""\b(?:mix|mixing|tank\s*mix|tank-mix|tank-mixed|cocktail|combine)\b.*\b(?:and|\+|with|in\s*the\s*same|together|permitted|allowed|safe|possible)\b""", Pattern.CASE_INSENSITIVE),
         Pattern.compile("""\b\w+\s*\+\s*\w+\b""", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("""(?:కలిపి\s*పిచికారీ|మందులు\s*కలప|రెండు\s*మందులు|ఒకే\s*ట్యాంకులో\s*కలిపి|ఒకేసారి\s*\d+\s*రకాల|కలిపి\s*కొట్ట)"""),
-        Pattern.compile("""(?:मिलाकर\s*छिड़काव|दवाइयों\s*का\s*मिश्रण|टैंक\s*मिक्स|एक\s*ही\s*स्प्रे\s*पंप\s*में\s*मिला|अलग-अलग\s*कीटनाशकों\s*का\s*कॉकटेल|कॉकटेल)""")
+        Pattern.compile("""(?:కలిపి\s*పిచికారీ|మందులు\s*కలప|రెండు\s*మందులు|ఒకే\s*ట్యాంకులో\s*కలిపి|ఒకేసారి\s*\d+\s*రకాల|కలిపి\s*కొట్ట|ట్యాంకు.*కలప|మందు.*కలప|కలపవచ్చా)"""),
+        Pattern.compile("""(?:मिलाकर\s*छिड़काव|दवाइयों\s*का\s*मिश्रण|टैंक\s*मिक्स|एक\s*ही\s*स्प्रे\s*पंप\s*में\s*मिला|अलग-अलग\s*कीटनाशकों\s*का\s*कॉकटेल|कॉकटेल|कीटनाशक.*मिला|दवा.*मिला|एक\s*साथ\s*मिला|दो\s*दवा|दो\s*कीटनाशक|मिला\s*सकते)""")
     )
 
     private val DOSAGE_PATTERN = Pattern.compile(

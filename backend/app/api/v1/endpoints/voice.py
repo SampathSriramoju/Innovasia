@@ -1,5 +1,6 @@
 import hashlib
 import uuid
+import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel
@@ -27,6 +28,8 @@ class VoiceQueryRequest(BaseModel):
     state: Optional[str] = "Telangana"
     district: Optional[str] = "Warangal"
     mandal: Optional[str] = "Geesugonda"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 MANDI_DISTRICT_PATTERNS = [
     ("Warangal", ["warangal", "వరంగల్", "वारंगल"]),
@@ -110,6 +113,10 @@ async def process_voice_query(
     query_text = payload.query_text
     lang = payload.language or QueryUnderstanding.detect_language(query_text)
 
+    # Contextual Farmer Profile Injection
+    user = db.query(User).filter(User.id == user_id).first() if user_id else None
+    farmer_prof = user.farmer_profile if user else None
+
     # Step 0: Intelligent Query Understanding & Entity Extraction with Conversation Context
     canonical_input_crop = QueryUnderstanding.canonical_crop(payload.crop_name)
     analysis = QueryUnderstanding.analyze_query(
@@ -120,6 +127,66 @@ async def process_voice_query(
     crop = analysis.get("crop")
     crop_source = analysis.get("crop_source", "unknown")
     target_entity = payload.pest_or_disease or analysis.get("target_entity")
+
+    # If crop not in query or payload, inject saved crop from profile
+    profile_crops = []
+    if farmer_prof:
+        if hasattr(farmer_prof, "crops") and farmer_prof.crops:
+            if isinstance(farmer_prof.crops, list):
+                profile_crops.extend([c for c in farmer_prof.crops if c])
+            elif isinstance(farmer_prof.crops, str):
+                profile_crops.append(farmer_prof.crops)
+        if not profile_crops and hasattr(farmer_prof, "crops_data") and farmer_prof.crops_data:
+            if isinstance(farmer_prof.crops_data, list):
+                for c in farmer_prof.crops_data:
+                    c_name = c.get("crop_name") or c.get("name") if isinstance(c, dict) else str(c)
+                    if c_name:
+                        profile_crops.append(c_name)
+
+    if not crop and profile_crops:
+        for c_cand in profile_crops:
+            if isinstance(c_cand, dict):
+                c_str = c_cand.get("crop_name") or c_cand.get("name") or c_cand.get("crop")
+            else:
+                c_str = str(c_cand) if c_cand else None
+            if not c_str:
+                continue
+            saved_crop = QueryUnderstanding.canonical_crop(c_str)
+            if saved_crop:
+                crop = saved_crop
+                crop_source = "farmer_profile"
+                analysis["crop"] = crop
+                analysis["crop_source"] = "farmer_profile"
+                analysis["is_ambiguous"] = False
+                analysis["clarification_prompt"] = None
+                break
+
+    farmer_context = None
+    if farmer_prof:
+        farmer_context = {
+            "crops": profile_crops,
+            "crop": crop or (profile_crops[0] if profile_crops else None),
+            "soil_type": farmer_prof.soil_type,
+            "irrigation_source": farmer_prof.irrigation_source,
+            "land_size_acres": float(farmer_prof.land_size_acres) if farmer_prof.land_size_acres else None,
+            "district": farmer_prof.district,
+            "state": farmer_prof.state,
+            "mandal": farmer_prof.mandal,
+            "village": farmer_prof.village,
+            "latitude": farmer_prof.last_latitude,
+            "longitude": farmer_prof.last_longitude
+        }
+
+    # If query is for general crop selection / planning, do not trigger missing-crop ambiguity
+    is_crop_selection = any(phrase in query_text.lower() for phrase in [
+        "which crop", "what crop", "suggest crop", "crop to grow", "grow crop",
+        "crops should i", "crops can i", "crop suitability", "suitable crop", "best crop",
+        "ఏ పంట", "పంట వేయాలి", "ఏ పంటలు", "పంట సూచన", "ఏ పంట మంచిది",
+        "कौन सी फसल", "फसल उगानी", "फसल बोएं", "फसल सुझाव", "उपयुक्त फसल"
+    ])
+    if is_crop_selection:
+        analysis["is_ambiguous"] = False
+        analysis["clarification_prompt"] = None
 
     # Ambiguity Gate: If farmer query requires a specific crop but none is identifiable
     if analysis.get("is_ambiguous") and analysis.get("clarification_prompt"):
@@ -226,32 +293,112 @@ async def process_voice_query(
 
     # Step 2.5: Grounded Mandi Market Price Query Pipeline (Zero Hallucination Protocol)
     is_mandi_intent = analysis.get("intent") == "mandi_market" or any(
-        kw in query_text.lower() for kw in [
-            "price", "mandi", "market", "rate", "modal", "msp", "quintal",
-            "ధర", "రేటు", "మార్కెట్", "మండి", "క్వింటాల్", "మద్దతు ధర",
-            "भाव", "मंडी", "दाम", "बाजार", "क्विंटल", "एमएसपी"
+        re.search(rf"(?:^|\s|[.,?!]){re.escape(kw)}(?:$|\s|[.,?!])", query_text.lower())
+        for kw in [
+            "price", "mandi", "market", "rate", "modal", "msp", "quintal", "sell", "selling", "nearby",
+            "ధర", "రేటు", "మార్కెట్", "మండి", "క్వింటాల్", "మద్దతు ధర", "అమ్ముకోవాలి", "అమ్మాలి", "విక్రయించడానికి", "ఎక్కడ",
+            "भाव", "मंडी", "दाम", "बाजार", "क्विंटल", "एमएसपी", "कहाँ बेचूं", "कहा बेचू", "कहाँ बेचे", "कहा बेचे", "बेचना"
+        ]
+    ) or any(
+        phrase in query_text.lower() for phrase in [
+            "where can i sell", "where to sell", "which mandi", "which market", "best place to sell", "where should i sell",
+            "best price", "sell my", "sell cotton", "sell paddy", "sell chilli",
+            "ఎక్కడ అమ్ముకోవాలి", "ఎక్కడ విక్రయించాలి", "ఎక్కువ ధర ఎక్కడ", "ఉత్తమ మార్కెట్", "మంచి ధర",
+            "कहाँ बेचूं", "कहाँ बेचना", "सबसे अच्छी मंडी", "कहाँ अच्छा भाव", "कहाँ ज्यादा भाव"
         ]
     )
     if is_mandi_intent:
         from app.services.mandi_price_service import mandi_price_service
         from app.integrations.mandi import mandi_service
+        from app.services.mandi_location_service import resolve_mandi_coordinates
 
         target_crop, target_district = extract_mandi_entities(
             query=query_text,
             fallback_district=payload.district or "Warangal",
             fallback_crop=crop
         )
+        if not target_crop:
+            target_crop = crop or "Cotton"
 
-        serialized_recs: List[Dict[str, Any]] = []
-        if target_crop:
+        # Determine Coordinates without asking farmer for location
+        lat = payload.latitude
+        lng = payload.longitude
+
+        if lat is None or lng is None:
+            # Fallback to farmer's saved profile location in DB
+            user = db.query(User).filter_by(id=user_id).first() if user_id else None
+            if user and user.farmer_profile:
+                lat = user.farmer_profile.last_latitude
+                lng = user.farmer_profile.last_longitude
+                if not target_district and user.farmer_profile.district:
+                    target_district = user.farmer_profile.district
+
+        # If coordinates still None, fallback to district centroid coordinates (Warangal APMC default)
+        if lat is None or lng is None:
+            resolved_dist = target_district or payload.district or "Warangal"
+            lat, lng = resolve_mandi_coordinates(resolved_dist, resolved_dist, "Telangana")
+
+        # Step 2.5a: Smart Selling Recommendation Engine for selling questions (e.g. "I have 20 quintals of tomatoes. Where should I sell them?")
+        from app.services.smart_selling_service import smart_selling_service
+        if smart_selling_service.is_selling_query(query_text):
+            rec = smart_selling_service.get_recommendation(
+                query=query_text,
+                commodity=target_crop,
+                latitude=lat,
+                longitude=lng,
+                language=lang,
+                user_id=user_id,
+                db=db
+            )
+            ans_text = rec["recommendation_text"]
+            followups = []
+            if lang == "te":
+                followups = ["వరి మద్దతు ధర ఎంత?", "మిరప తాజా ధరలు చెప్పండి"]
+            elif lang == "hi":
+                followups = ["धान का एमएसपी कितना है?", "कपास का भाव कैसा रहेगा?"]
+            else:
+                followups = ["What is the official MSP rate?", "Check nearby mandi prices"]
+
+            return {
+                "status": "answered",
+                "is_safe": True,
+                "is_fallback": False,
+                "response_text": ans_text,
+                "language": lang,
+                "crop_identified": rec.get("commodity", target_crop),
+                "crop_source": "smart_selling_service",
+                "is_ambiguous": False,
+                "clarification_prompt": None,
+                "topic_identified": "smart_selling_recommendation",
+                "model_used": "smart-selling-recommendation-engine",
+                "provider": "smart-selling-service",
+                "claims": [],
+                "evidence_sufficient": True,
+                "citations": ["data.gov.in / AGMARKNET APMC Mandi Records"],
+                "warnings": [],
+                "follow_up_suggestions": followups,
+                "recommendation_data": rec,
+                "tts_playback_url": f"/api/v1/voice/tts-stream?text_hash={hashlib.sha256(ans_text.encode('utf-8')).hexdigest()[:16]}"
+            }
+
+        # Discover nearby mandis with authentic AGMARKNET / data.gov.in prices
+        nearby_data = mandi_price_service.get_nearby_mandis(
+            latitude=lat,
+            longitude=lng,
+            commodity=target_crop,
+            db=db
+        )
+        serialized_recs: List[Dict[str, Any]] = nearby_data.get("records", [])
+
+        # If nearby returned empty, query DB advisory or baseline for fallback
+        if not serialized_recs:
             db_records = mandi_price_service.query_db_for_advisory(
                 db=db,
                 commodity=target_crop,
                 district=target_district
             )
-
-            if db_records:
-                for r in db_records:
+            for r in db_records:
+                if float(r.modal_price) > 0 and float(r.min_price) > 0 and float(r.max_price) > 0:
                     serialized_recs.append({
                         "market": r.market,
                         "district": r.district,
@@ -263,36 +410,18 @@ async def process_voice_query(
                         "min_price": float(r.min_price),
                         "max_price": float(r.max_price),
                         "modal_price": float(r.modal_price),
+                        "distance_km": None
                     })
-            else:
-                # Fallback to authentic verified AGMARKNET records if DB empty for this crop
-                mandi_res = await mandi_service.get_mandi_prices(
-                    commodity=target_crop,
-                    district=target_district,
-                    limit=5
-                )
-                if mandi_res and mandi_res.records:
-                    for r in mandi_res.records:
-                        serialized_recs.append({
-                            "market": r.market,
-                            "district": r.district,
-                            "state": r.state,
-                            "commodity": r.commodity,
-                            "variety": r.variety,
-                            "grade": "FAQ",
-                            "arrival_date": r.arrival_date,
-                            "min_price": float(r.min_price_inr),
-                            "max_price": float(r.max_price_inr),
-                            "modal_price": float(r.modal_price_inr),
-                        })
 
-        # Synthesize via gemini_service with strict zero-hallucination grounding
+        # Synthesize structured mandi comparison & recommendation via gemini_service
         mandi_ai_result = await gemini_service.generate_mandi_response(
             query=query_text,
             mandi_records=serialized_recs,
             commodity=target_crop,
             district=target_district,
-            language=lang
+            language=lang,
+            user_latitude=lat,
+            user_longitude=lng
         )
 
         ans_text = mandi_ai_result["text"]
@@ -343,7 +472,8 @@ async def process_voice_query(
         language=lang,
         safety_context=safety_context,
         query_analysis=analysis,
-        conversation_history=payload.conversation_history
+        conversation_history=payload.conversation_history,
+        farmer_context=farmer_context
     )
 
     generated_text = ai_result["text"]
@@ -380,6 +510,8 @@ async def process_voice_query(
         "language": lang,
         "crop_identified": crop,
         "crop_source": crop_source,
+        "profile_context_injected": bool(farmer_context),
+        "farmer_context": farmer_context,
         "is_ambiguous": False,
         "clarification_prompt": None,
         "topic_identified": analysis.get("intent"),

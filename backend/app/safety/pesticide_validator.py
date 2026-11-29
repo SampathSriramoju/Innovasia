@@ -377,7 +377,7 @@ class PesticideValidator:
                 methods.append("soil_application")
             else:
                 methods.append("foliar_spray")
-        if "seed" in app_m or "/kg seed" in record.get("dosage_per_acre", ""):
+        if "seed" in app_m or "/kg seed" in (record.get("dosage_per_acre") or ""):
             methods.append("seed_treatment")
         if "sett" in app_m:
             methods.append("sett_treatment")
@@ -685,11 +685,11 @@ class PesticideValidator:
         # Search for exact match in CIBRC registry
         matched_records = []
         for rec in self.records:
-            rec_crop = rec.get("target_crop", "").lower()
-            rec_pest = rec.get("target_pest", "").lower()
-            rec_disease = rec.get("target_disease", "").lower()
-            rec_prod = rec.get("product_trade_name", "").lower()
-            rec_ai = rec.get("active_ingredient", "").lower()
+            rec_crop = (rec.get("target_crop") or "").lower()
+            rec_pest = (rec.get("target_pest") or "").lower()
+            rec_disease = (rec.get("target_disease") or "").lower()
+            rec_prod = (rec.get("product_trade_name") or "").lower()
+            rec_ai = (rec.get("active_ingredient") or "").lower()
 
             # Crop match: checks canonical alias as well
             crop_match = (
@@ -787,8 +787,8 @@ class PesticideValidator:
                 other_crop_registrations = []
                 other_crop_methods = []
                 for rec in self.records:
-                    rec_prod = rec.get("product_trade_name", "").lower()
-                    rec_ai = rec.get("active_ingredient", "").lower()
+                    rec_prod = (rec.get("product_trade_name") or "").lower()
+                    rec_ai = (rec.get("active_ingredient") or "").lower()
                     if (chemical_clean in rec_prod or 
                         chemical_clean in rec_ai or 
                         rec_prod in chemical_clean or 

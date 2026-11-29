@@ -41,7 +41,11 @@ data class VoiceQueryDto(
     @SerializedName("crop_name") val cropName: String? = null,
     @SerializedName("pest_or_disease") val pestOrDisease: String? = null,
     @SerializedName("chemical_mentioned") val chemicalMentioned: String? = null,
-    @SerializedName("conversation_history") val conversationHistory: List<Map<String, String>>? = null
+    @SerializedName("conversation_history") val conversationHistory: List<Map<String, String>>? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
+    @SerializedName("district") val district: String? = null,
+    @SerializedName("state") val state: String? = null
 )
 
 data class VoiceAnswerDto(
@@ -94,7 +98,12 @@ data class TicketCreateDto(
     @SerializedName("village") val village: String = "Dharmaram",
     @SerializedName("escalation_reason") val escalationReason: String,
     @SerializedName("original_question_transcript") val originalQuestionTranscript: String,
-    @SerializedName("priority") val priority: String = "high"
+    @SerializedName("priority") val priority: String = "high",
+    @SerializedName("client_ticket_id") val clientTicketId: String? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
+    @SerializedName("accuracy") val accuracy: Float? = null,
+    @SerializedName("timestamp") val timestamp: Long? = null
 )
 
 data class TicketEscalateResponseDto(
@@ -169,7 +178,12 @@ data class DiseaseDiagnosisDto(
     @SerializedName("farmer_explanation") val farmerExplanation: String? = null,
     @SerializedName("image_url") val imageUrl: String? = null,
     @SerializedName("image_sha256") val imageSha256: String? = null,
-    @SerializedName("image_dimensions") val imageDimensions: String? = null
+    @SerializedName("image_dimensions") val imageDimensions: String? = null,
+    @SerializedName("mode") val mode: String? = null,
+    @SerializedName("visual_observations") val visualObservations: List<String> = emptyList(),
+    @SerializedName("suspected_disease") val suspectedDiseases: List<String> = emptyList(),
+    @SerializedName("uncertainty_reason") val uncertaintyReason: String? = null,
+    @SerializedName("requires_officer") val requiresOfficer: Boolean = false
 )
 
 // OFFLINE SYNC
@@ -180,7 +194,99 @@ data class OfflineSyncItemDto(
     @SerializedName("image_url") val imageUrl: String? = null,
     @SerializedName("language") val language: String? = "te",
     @SerializedName("created_at_epoch") val createdAtEpoch: Long? = null,
-    @SerializedName("conversation_id") val conversationId: String? = null
+    @SerializedName("conversation_id") val conversationId: String? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
+    @SerializedName("accuracy") val accuracy: Float? = null,
+    @SerializedName("village") val village: String? = null,
+    @SerializedName("district") val district: String? = null,
+    @SerializedName("state") val state: String? = null
+)
+
+// FARMER LOCATION & PROFILE
+data class CropItemDto(
+    @SerializedName("name") val name: String,
+    @SerializedName("variety") val variety: String? = null,
+    @SerializedName("sowing_date") val sowingDate: String? = null,
+    @SerializedName("season") val season: String? = null,
+    @SerializedName("acres") val acres: Double? = null
+)
+
+data class FarmerProfileDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("user_id") val userId: String? = null,
+    @SerializedName("full_name") val fullName: String? = null,
+    @SerializedName("phone_number") val phoneNumber: String? = null,
+    @SerializedName("state") val state: String = "Telangana",
+    @SerializedName("district") val district: String = "Warangal",
+    @SerializedName("mandal") val mandal: String = "Geesugonda",
+    @SerializedName("village") val village: String = "Dharmaram",
+    @SerializedName("pincode") val pincode: String? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
+    @SerializedName("accuracy") val accuracy: Float? = null,
+    @SerializedName("last_location_updated_at") val lastLocationUpdatedAt: String? = null,
+    @SerializedName("land_size_acres") val landSizeAcres: Double = 0.0,
+    @SerializedName("soil_type") val soilType: String? = null,
+    @SerializedName("irrigation_source") val irrigationSource: String? = null,
+    @SerializedName("current_season") val currentSeason: String? = null,
+    @SerializedName("crops") val crops: List<CropItemDto> = emptyList(),
+    @SerializedName("crops_data") val cropsData: List<CropItemDto>? = null,
+    @SerializedName("completion_percentage") val completionPercentage: Int = 30,
+    @SerializedName("preferred_lang") val preferredLang: String? = null
+) {
+    val effectiveCrops: List<CropItemDto>
+        get() = cropsData?.takeIf { it.isNotEmpty() } ?: crops
+}
+
+data class FarmerProfileUpdateDto(
+    @SerializedName("full_name") val fullName: String? = null,
+    @SerializedName("state") val state: String? = null,
+    @SerializedName("district") val district: String? = null,
+    @SerializedName("mandal") val mandal: String? = null,
+    @SerializedName("village") val village: String? = null,
+    @SerializedName("pincode") val pincode: String? = null,
+    @SerializedName("land_size_acres") val landSizeAcres: Double? = null,
+    @SerializedName("soil_type") val soilType: String? = null,
+    @SerializedName("irrigation_source") val irrigationSource: String? = null,
+    @SerializedName("current_season") val currentSeason: String? = null,
+    @SerializedName("crops") val crops: List<CropItemDto>? = null,
+    @SerializedName("crops_data") val cropsData: List<CropItemDto>? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
+    @SerializedName("accuracy") val accuracy: Float? = null,
+    @SerializedName("preferred_lang") val preferredLang: String? = null
+)
+
+data class MandiRecommendationDto(
+    @SerializedName("market_name") val marketName: String,
+    @SerializedName("district") val district: String,
+    @SerializedName("state") val state: String,
+    @SerializedName("commodity") val commodity: String,
+    @SerializedName("modal_price") val modalPrice: Double,
+    @SerializedName("highest_price") val highestPrice: Double,
+    @SerializedName("lowest_price") val lowestPrice: Double,
+    @SerializedName("price_gain") val priceGain: Double,
+    @SerializedName("distance_km") val distanceKm: Double,
+    @SerializedName("lowest_market_name") val lowestMarketName: String = ""
+)
+
+data class FarmerLocationUpdateDto(
+    @SerializedName("latitude") val latitude: Double,
+    @SerializedName("longitude") val longitude: Double,
+    @SerializedName("accuracy_meters") val accuracyMeters: Float? = null,
+    @SerializedName("accuracy") val accuracy: Float? = null,
+    @SerializedName("location_timestamp") val locationTimestamp: String? = null,
+    @SerializedName("timestamp") val timestamp: Long = System.currentTimeMillis(),
+    @SerializedName("village") val village: String? = null,
+    @SerializedName("mandal") val mandal: String? = null,
+    @SerializedName("district") val district: String? = null,
+    @SerializedName("state") val state: String? = null
+)
+
+data class FarmerLocationResponseDto(
+    @SerializedName("status") val status: String = "success",
+    @SerializedName("message") val message: String? = null
 )
 
 data class OfflineSyncRequestDto(

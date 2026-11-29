@@ -19,6 +19,7 @@ interface MandiPriceDao {
           AND (:district IS NULL OR :district = '' OR district = :district)
           AND (:commodity IS NULL OR :commodity = '' OR commodity = :commodity)
           AND (:market IS NULL OR :market = '' OR market = :market)
+          AND modalPrice > 0
         ORDER BY commodity ASC, arrivalDate DESC
     """)
     fun getFilteredPrices(
@@ -28,8 +29,11 @@ interface MandiPriceDao {
         market: String? = null
     ): Flow<List<MandiPriceEntity>>
 
-    @Query("SELECT * FROM mandi_prices ORDER BY commodity ASC, arrivalDate DESC")
+    @Query("SELECT * FROM mandi_prices WHERE modalPrice > 0 ORDER BY commodity ASC, arrivalDate DESC")
     fun getAllPrices(): Flow<List<MandiPriceEntity>>
+
+    @Query("DELETE FROM mandi_prices WHERE modalPrice <= 0 OR minPrice <= 0 OR maxPrice <= 0")
+    suspend fun deleteInvalidPrices()
 
     @Query("SELECT DISTINCT state FROM mandi_prices WHERE state IS NOT NULL AND state != '' ORDER BY state ASC")
     fun getUniqueStates(): Flow<List<String>>

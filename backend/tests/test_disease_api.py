@@ -47,11 +47,32 @@ def create_synthetic_leaf(color=(35, 125, 45), add_lesions=True, is_blurry=False
     return buf.getvalue()
 
 
-def test_diagnose_high_confidence_leaf_spot(client, farmer_token):
+def test_diagnose_high_confidence_leaf_spot(client, farmer_token, monkeypatch):
     """
     Test disease endpoint with high-confidence crop leaf image.
     Confirms disease identification, symptoms, and ICAR IPM non-chemical remedies.
     """
+    from app.ai.gemini_service import gemini_service
+
+    async def mock_cotton_blight(*args, **kwargs):
+        return {
+            "success": True,
+            "status": "diagnosed",
+            "primary_diagnosis": "Bacterial Blight / Angular Leaf Spot",
+            "confidence": 0.91,
+            "entropy": 0.15,
+            "crop_name": "Cotton",
+            "visual_observations": "Small water-soaked angular leaf spots bounded by veins on cotton leaf",
+            "farmer_explanation": "Bacterial Blight / Angular Leaf Spot observed on cotton foliage",
+            "pathology_type": "Bacterial",
+            "citations": [{"collection_id": "KB04", "document_id": "ICAR-CICR", "source_org": "ICAR-CICR Nagpur"}],
+            "cultural_remedies": ["Prompt destruction of infected crop residues"],
+            "biological_remedies": ["Foliar spray of Bacillus subtilis @ 5g/L"],
+            "follow_up_questions": []
+        }
+
+    monkeypatch.setattr(gemini_service, "analyze_crop_image", mock_cotton_blight)
+
     leaf_bytes = create_synthetic_leaf()
     file_data = io.BytesIO(leaf_bytes)
 
@@ -79,11 +100,32 @@ def test_diagnose_high_confidence_leaf_spot(client, farmer_token):
     assert data["image_url"].startswith("/api/v1/disease/images/") or data["image_url"].startswith("/static/uploads/diseases/")
 
 
-def test_diagnose_high_confidence_with_cibrc_chemical_management(client, farmer_token):
+def test_diagnose_high_confidence_with_cibrc_chemical_management(client, farmer_token, monkeypatch):
     """
     Test high-confidence rice blast diagnosis where chemical management is asked.
     Confirms SafetyGate integration verifies CIBRC approved label (Amistar Top).
     """
+    from app.ai.gemini_service import gemini_service
+
+    async def mock_rice_chemical(*args, **kwargs):
+        return {
+            "success": True,
+            "status": "diagnosed",
+            "primary_diagnosis": "Rice Blast (Leaf & Neck Blast)",
+            "confidence": 0.94,
+            "entropy": 0.10,
+            "crop_name": "Rice / Paddy",
+            "visual_observations": "Spindle-shaped lesions with brown borders and grayish-white centers on rice leaves",
+            "farmer_explanation": "Rice blast symptoms requiring CIBRC verified management",
+            "pathology_type": "Fungal",
+            "citations": [{"collection_id": "KB04", "document_id": "ICAR-NRRI", "source_org": "ICAR-NRRI Cuttack"}],
+            "cultural_remedies": ["Avoid excess nitrogen"],
+            "biological_remedies": ["Pseudomonas fluorescens @ 5g/L"],
+            "follow_up_questions": []
+        }
+
+    monkeypatch.setattr(gemini_service, "analyze_crop_image", mock_rice_chemical)
+
     leaf_bytes = create_synthetic_leaf(crop="Rice / Paddy")
     file_data = io.BytesIO(leaf_bytes)
 
@@ -230,10 +272,31 @@ def test_diagnose_invalid_image_format_rejected(client, farmer_token):
     assert "Invalid image format" in res.json()["detail"]
 
 
-def test_diagnose_multilingual_telugu_query(client, farmer_token):
+def test_diagnose_multilingual_telugu_query(client, farmer_token, monkeypatch):
     """
     Test multimodal disease diagnosis with Telugu crop name and symptoms.
     """
+    from app.ai.gemini_service import gemini_service
+
+    async def mock_telugu_rice(*args, **kwargs):
+        return {
+            "success": True,
+            "status": "diagnosed",
+            "primary_diagnosis": "Rice Blast (Leaf & Neck Blast)",
+            "confidence": 0.93,
+            "entropy": 0.11,
+            "crop_name": "Rice / Paddy",
+            "visual_observations": "Spindle-shaped lesions with dark brown borders and greyish-white centers on rice leaves",
+            "farmer_explanation": "వరి ఆకులపై అగ్గితెగులు మచ్చలు",
+            "pathology_type": "Fungal",
+            "citations": [{"collection_id": "KB04", "document_id": "ICAR-NRRI", "source_org": "ICAR-NRRI Cuttack"}],
+            "cultural_remedies": ["యూరియా వాడకాన్ని తగ్గించండి"],
+            "biological_remedies": ["సూడోమోనాస్ ఫ్లోరోసెన్స్ పిచికారీ చేయండి"],
+            "follow_up_questions": []
+        }
+
+    monkeypatch.setattr(gemini_service, "analyze_crop_image", mock_telugu_rice)
+
     leaf_bytes = create_synthetic_leaf(crop="వరి")
     file_data = io.BytesIO(leaf_bytes)
 

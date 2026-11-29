@@ -570,6 +570,9 @@ class FakeBolKisanApiService : BolKisanApiService {
     }
 
     override suspend fun getHealth(): Response<BackendHealthDto> = Response.success(BackendHealthDto("ok"))
+    override suspend fun updateFarmerLocation(token: String?, location: com.bolkisan.farmer.data.remote.models.FarmerLocationUpdateDto): Response<com.bolkisan.farmer.data.remote.models.FarmerLocationResponseDto> = throw UnsupportedOperationException()
+    override suspend fun getFarmerProfile(token: String?): Response<com.bolkisan.farmer.data.remote.models.FarmerProfileDto> = Response.success(com.bolkisan.farmer.data.remote.models.FarmerProfileDto())
+    override suspend fun updateFarmerProfile(token: String?, profile: com.bolkisan.farmer.data.remote.models.FarmerProfileUpdateDto): Response<com.bolkisan.farmer.data.remote.models.FarmerProfileDto> = Response.success(com.bolkisan.farmer.data.remote.models.FarmerProfileDto())
     override suspend fun requestOtp(request: OTPRequestDto): Response<OTPResponseDto> = throw UnsupportedOperationException()
     override suspend fun verifyOtp(request: OTPVerifyDto): Response<AuthTokenResponseDto> = throw UnsupportedOperationException()
     override suspend fun getCrops(): Response<List<CropDto>> = Response.success(emptyList())
@@ -586,6 +589,7 @@ class FakeBolKisanApiService : BolKisanApiService {
     override suspend fun getConversationDetail(token: String, conversationId: String): Response<ConversationDetailDto> = throw UnsupportedOperationException()
     override suspend fun postConversationMessage(token: String, conversationId: String, message: MessagePostDto): Response<MessagePostResponseDto> = throw UnsupportedOperationException()
     override suspend fun getMarketPrices(commodity: String?, district: String?, state: String?, market: String?, limit: Int): Response<MandiPricesResponseDto> = throw UnsupportedOperationException()
+    override suspend fun getNearbyMarketPrices(latitude: Double, longitude: Double, radiusKm: Double, commodity: String?, sortBy: String, limit: Int): Response<NearbyMandiPricesResponseDto> = throw UnsupportedOperationException()
     override suspend fun getMarketPricesSyncStatus(): Response<MandiSyncStatusDto> = throw UnsupportedOperationException()
     override suspend fun getSMSHistory(phoneNumber: String): Response<SMSHistoryResponseDto> = throw UnsupportedOperationException()
     override suspend fun calculateSMSSegments(text: String): Response<SMSSegmentCalcResponseDto> = throw UnsupportedOperationException()

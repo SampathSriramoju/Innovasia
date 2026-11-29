@@ -333,6 +333,12 @@ object OfflineKnowledgeFormatter {
     fun cleanAcademicJargon(text: String, language: String): String {
         var result = text
 
+        // Strip fluffy introductions
+        result = result.replace(
+            Regex("""^(?:Certainly!|Sure!|As an AI agricultural assistant,?|As an agricultural assistant,?|Here is the (?:information|recommendation|advice):?|ఖచ్చితంగా!|వ్యవసాయ సహాయకుడిగా,?|నమస్కారం రైతు సోదరులారా,?|ज़रूर!|कृषि सहायक के रूप में,?|नमस्ते किसान भाई,?)\s*""", RegexOption.IGNORE_CASE),
+            ""
+        )
+
         // Strip catalog headers and internal tags
         result = result.replace(
             Regex("""\b(?:Crop & Practices|Crop & Disease|Crop & Pest|పంట మరియు సస్యరక్షణ|పంట మరియు యాజమాన్యం|పంట మరియు వ్యాధి|ఫసల వ तकनीक|फसल व रोग):?\s*""", RegexOption.IGNORE_CASE),

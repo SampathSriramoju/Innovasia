@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Column, String, Boolean, DateTime, ForeignKey, Integer, Numeric, Text, JSON, UniqueConstraint
+    Column, String, Boolean, DateTime, ForeignKey, Integer, Numeric, Text, JSON, UniqueConstraint, Float
 )
 from sqlalchemy.orm import relationship
 from app.database.base import Base
@@ -40,13 +40,28 @@ class FarmerProfile(Base):
     district = Column(String(60), nullable=False)
     mandal = Column(String(60), nullable=False)
     village = Column(String(80), nullable=False)
-    pincode = Column(String(10))
+    pincode = Column(String(10), nullable=True)
     land_size_acres = Column(Numeric(6, 2), default=0.0)
-    soil_type = Column(String(50))
-    irrigation_source = Column(String(50))
+    soil_type = Column(String(50), nullable=True)
+    irrigation_source = Column(String(50), nullable=True)
+    current_season = Column(String(50), nullable=True)
+    crops_data = Column(JSON, default=list, nullable=False)
+    completion_percentage = Column(Integer, default=30)
+    last_latitude = Column(Float, nullable=True)
+    last_longitude = Column(Float, nullable=True)
+    location_accuracy = Column(Float, nullable=True)
+    last_location_updated_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     user = relationship("User", back_populates="farmer_profile")
+
+    @property
+    def crops(self):
+        return self.crops_data or []
+
+    @crops.setter
+    def crops(self, value):
+        self.crops_data = value or []
 
 class ExtensionOfficer(Base):
     __tablename__ = "extension_officers"
@@ -62,6 +77,13 @@ class ExtensionOfficer(Base):
     approval_status = Column(String(30), default="PENDING_APPROVAL", nullable=False) # 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'
     employee_id = Column(String(60), nullable=True)
     official_email = Column(String(120), nullable=True)
+    latitude = Column(Float, default=17.9689, nullable=True)
+    longitude = Column(Float, default=79.5941, nullable=True)
+    availability_status = Column(String(30), default="AVAILABLE", nullable=False) # 'AVAILABLE', 'BUSY', 'OFFLINE'
+    is_online = Column(Boolean, default=True, nullable=False)
+    active_ticket_count = Column(Integer, default=0, nullable=False)
+    max_workload = Column(Integer, default=20, nullable=False)
+    last_active_at = Column(DateTime(timezone=True), default=utc_now, nullable=True)
     verified_at = Column(DateTime(timezone=True), default=utc_now)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
@@ -180,10 +202,17 @@ class AgriculturalTicket(Base):
     village = Column(String(80), nullable=True)
     status = Column(String(30), default="PENDING", index=True, nullable=False) # 'PENDING', 'ASSIGNED', 'IN_REVIEW', 'WAITING_FOR_FARMER', 'RESPONDED', 'RESOLVED', 'CLOSED'
     priority = Column(String(20), default="medium", nullable=False) # 'low', 'medium', 'high', 'emergency'
+    client_ticket_id = Column(String(64), index=True, nullable=True) # Client-generated UUID for idempotency
+    synced_at = Column(DateTime(timezone=True), nullable=True) # Timestamp when offline ticket was synchronized
     escalation_reason = Column(Text, nullable=False)
     original_question_transcript = Column(Text, nullable=False)
     audio_recording_url = Column(Text)
     attached_image_urls = Column(JSON, default=list)
+    farmer_latitude = Column(Float, nullable=True)
+    farmer_longitude = Column(Float, nullable=True)
+    farmer_location_accuracy = Column(Float, nullable=True)
+    farmer_location_timestamp = Column(DateTime(timezone=True), nullable=True)
+    assigned_distance_km = Column(Float, nullable=True)
     resolution_prescription = Column(Text)
     officer_response = Column(Text)
     resolved_at = Column(DateTime(timezone=True))

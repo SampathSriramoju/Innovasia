@@ -11,6 +11,10 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Matrix
+import android.media.ExifInterface
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.core.app.ActivityCompat
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -75,6 +79,8 @@ fun DiseaseCameraScreen(
     val outboxCount by repository.outboxPendingCount.collectAsState(initial = 0)
     val currentLang by repository.languageFlow.collectAsState()
     val strings = appStrings(currentLang)
+    val visionModelStatus by com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.visionModelStatus.collectAsState()
+    val isOfflineVisionReady = visionModelStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.READY
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -100,6 +106,12 @@ fun DiseaseCameraScreen(
     var farmerNotes by remember { mutableStateOf("") }
     var isDiagnosing by remember { mutableStateOf(false) }
     var diagnosisResult by remember { mutableStateOf<DiseaseDiagnosisDto?>(null) }
+    val activeVisionMode = com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.resolveVisionMode(
+        isOnline = isOnline,
+        isGeminiVisionAvailable = isVisionAvailable,
+        isOfflineVisionReady = isOfflineVisionReady,
+        hasPendingQueuedPhoto = diagnosisResult?.isOfflineSyncPending == true
+    )
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_AUTO) }
     var isEscalating by remember { mutableStateOf(false) }
     var escalationNotice by remember { mutableStateOf<String?>(null) }
@@ -152,22 +164,68 @@ fun DiseaseCameraScreen(
     ) { uri ->
         uri?.let {
             try {
-                val photoFile = File(context.cacheDir, "bolkisan_gallery_${System.currentTimeMillis()}.jpg")
+                // Copy selected image to cache directory
+                val tempFile = File(context.cacheDir, "bolkisan_gallery_${System.currentTimeMillis()}.jpg")
                 context.contentResolver.openInputStream(it)?.use { input ->
-                    FileOutputStream(photoFile).use { output ->
+                    FileOutputStream(tempFile).use { output ->
                         input.copyTo(output)
                     }
                 }
-                capturedPhotoFile = photoFile
-                val bm = BitmapFactory.decodeFile(photoFile.absolutePath)
-                rawBitmapForQuality = bm
-                previewBitmap = bm?.asImageBitmap()
+                // Apply EXIF orientation correction if needed
+                var bitmap = BitmapFactory.decodeFile(tempFile.absolutePath)
+                if (bitmap != null) {
+                    try {
+                        val exif = ExifInterface(tempFile.absolutePath)
+                        val orientation = exif.getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                        val rotationDegrees = when (orientation) {
+                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                            else -> 0f
+                        }
+                        if (rotationDegrees != 0f) {
+                            val matrix = Matrix()
+                            matrix.postRotate(rotationDegrees)
+                            bitmap = Bitmap.createBitmap(
+                                bitmap,
+                                0,
+                                0,
+                                bitmap.width,
+                                bitmap.height,
+                                matrix,
+                                true
+                            )
+                        }
+                    } catch (e: Exception) {
+                        Log.w("DiseaseCameraScreen", "EXIF rotation failed", e)
+                    }
+                }
+                // Downscale for preview to avoid OOM
+                val maxPreviewDim = 1080
+                if (bitmap != null && (bitmap.width > maxPreviewDim || bitmap.height > maxPreviewDim)) {
+                    val scale = maxPreviewDim / maxOf(bitmap.width, bitmap.height).toFloat()
+                    val newWidth = (bitmap.width * scale).toInt()
+                    val newHeight = (bitmap.height * scale).toInt()
+                    bitmap = Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
+                }
+                // Overwrite the temp file with compressed JPEG (80% quality) to reduce size for upload
+                FileOutputStream(tempFile).use { out ->
+                    bitmap?.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                }
+                capturedPhotoFile = tempFile
+                rawBitmapForQuality = bitmap
+                previewBitmap = bitmap?.asImageBitmap()
                 diagnosisResult = null
             } catch (e: Exception) {
                 Log.e("DiseaseCameraScreen", "Failed to load image from gallery", e)
             }
         }
     }
+
+
 
     val crops = remember(currentLang) { diseaseCropOptions(currentLang) }
 
@@ -325,7 +383,7 @@ fun DiseaseCameraScreen(
                 }
             }
 
-            // Real-Time Network & Vision State Strip (Decoupled Gemini Vision)
+            // Real-Time Network & Vision State Strip (Decoupled Gemini Vision + Offline SmolVLM2)
             NetworkStatusBar(
                 isOnline = isOnline,
                 language = currentLang,
@@ -333,6 +391,40 @@ fun DiseaseCameraScreen(
                 outboxCount = outboxCount,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
+
+            // Explicit Phase 5 Vision Mode Indicator Pill
+            val modeColor = when (activeVisionMode) {
+                com.bolkisan.farmer.domain.vision.VisionModeIndicator.ONLINE_VISION -> Color(0xFF16A34A)
+                com.bolkisan.farmer.domain.vision.VisionModeIndicator.OFFLINE_VISION -> Color(0xFF7C3AED)
+                com.bolkisan.farmer.domain.vision.VisionModeIndicator.IMAGE_ANALYSIS_PENDING -> Color(0xFFD97706)
+                com.bolkisan.farmer.domain.vision.VisionModeIndicator.OFFLINE_IMAGE_ANALYSIS_UNAVAILABLE -> Color(0xFFDC2626)
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = modeColor.copy(alpha = 0.18f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, modeColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(
+                        text = activeVisionMode.label,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (activeVisionMode == com.bolkisan.farmer.domain.vision.VisionModeIndicator.OFFLINE_IMAGE_ANALYSIS_UNAVAILABLE) {
+                        Text(
+                            text = "Offline image analysis is not installed or available. Your photograph can be queued for analysis when internet connectivity returns.",
+                            color = Color(0xFFFCA5A5),
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
+            }
 
             // Main View Area: CameraX Viewfinder OR Captured Preview
             Box(
@@ -772,7 +864,13 @@ fun DiseaseCameraScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         // Voice Readout Button
                                         IconButton(onClick = {
-                                            val textToSpeak = "${diag.diseaseName ?: strings.cropProblem}. ${diag.symptoms ?: ""}. ${diag.treatment ?: ""}"
+                                            val textToSpeak = listOfNotNull(
+                                                diag.diseaseName,
+                                                diag.farmerExplanation,
+                                                diag.symptoms,
+                                                diag.treatment,
+                                                diag.prevention
+                                            ).filter { it.isNotBlank() }.joinToString(". ")
                                             speakDiagnosis(textToSpeak)
                                         }) {
                                             Icon(Icons.Default.VolumeUp, contentDescription = "Speak Diagnosis", tint = LeafGreenSecondary)
@@ -822,13 +920,57 @@ fun DiseaseCameraScreen(
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                // Disease Name
+                                // Disease Name & Mode
                                 Text(
                                     text = diag.diseaseName ?: strings.suspectedDisease,
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                                diag.mode?.let { modeLabel ->
+                                    Text(
+                                        text = modeLabel,
+                                        color = LeafGreenSecondary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+
+                                // Visual Observations (from On-Device SmolVLM2)
+                                if (diag.visualObservations.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    diag.visualObservations.forEach { obs ->
+                                        Text(
+                                            text = "• $obs",
+                                            color = Color(0xFFD1FAE5),
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp
+                                        )
+                                    }
+                                }
+
+                                // Farmer Explanation (Qwen3-0.6B + ICAR RAG)
+                                diag.farmerExplanation?.takeIf { it.isNotBlank() }?.let { expl ->
+                                    Text(
+                                        text = expl,
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                        lineHeight = 17.sp
+                                    )
+                                }
+
+                                // Uncertainty / Officer Review Notice
+                                diag.uncertaintyReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                                    Text(
+                                        text = "⚠ $reason",
+                                        color = Color(0xFFFCD34D),
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                        lineHeight = 15.sp
+                                    )
+                                }
 
                                 // Symptoms
                                 diag.symptoms?.let { sym ->

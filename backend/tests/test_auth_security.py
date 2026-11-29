@@ -223,3 +223,38 @@ def test_officer_cannot_respond_to_ticket_outside_jurisdiction(client, db_sessio
     )
     assert res.status_code == 403
     assert "Extension officers can only respond to tickets within their assigned mandals" in res.json()["detail"]
+
+def test_unauthenticated_officer_ticket_endpoints_rejected(client):
+    """
+    Test that unauthenticated callers cannot access /api/v1/officers/tickets
+    or /api/v1/tickets/{id}/reply, returning 401 Unauthorized.
+    """
+    # 1. Unauthenticated call to /api/v1/officers/tickets
+    res1 = client.get("/api/v1/officers/tickets")
+    assert res1.status_code == 401
+    assert "Authentication token is missing" in res1.json()["detail"]
+
+    # 2. Unauthenticated call to /api/v1/tickets/{id}/reply
+    res2 = client.post("/api/v1/tickets/BK-TEST-123/reply", json={"content": "Malicious reply"})
+    assert res2.status_code == 401
+    assert "Authentication token is missing" in res2.json()["detail"]
+
+def test_farmer_cannot_access_officer_only_actions(client, farmer_token, db_session):
+    """
+    Test that a farmer token cannot respond/resolve tickets or approve officers.
+    """
+    res1 = client.post(
+        "/api/v1/tickets/BK-TEST-123/resolve",
+        headers={"Authorization": f"Bearer {farmer_token}"},
+        json={"prescription": "Pesticide", "status": "resolved"}
+    )
+    assert res1.status_code in [403, 404]
+    if res1.status_code == 403:
+        assert "Only verified Agricultural Extension Officers" in res1.json()["detail"]
+
+    res2 = client.get(
+        "/api/v1/auth/admin/pending-officers",
+        headers={"Authorization": f"Bearer {farmer_token}"}
+    )
+    assert res2.status_code == 403
+

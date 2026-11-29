@@ -62,6 +62,24 @@ class OTPVerify(BaseModel):
     mandal: Optional[str] = "Geesugonda"
     village: Optional[str] = "Dharmaram"
 
+class RegisterUserRequest(BaseModel):
+    name: Optional[str] = None
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    phone_number: Optional[str] = None
+    language: Optional[str] = None
+    preferred_lang: Optional[str] = None
+    state: Optional[str] = "Telangana"
+    district: Optional[str] = "Warangal"
+    mandal: Optional[str] = "Geesugonda"
+    village: Optional[str] = "Dharmaram"
+    land_size_acres: Optional[float] = 0.0
+    soil_type: Optional[str] = None
+    irrigation_source: Optional[str] = None
+    current_season: Optional[str] = None
+    crops: Optional[List[Any]] = None
+    crops_data: Optional[List[Any]] = None
+
 class FarmerRegisterRequest(BaseModel):
     phone_number: str = Field(..., pattern=r"^\+?[0-9]{10,13}$")
     otp: Optional[str] = None
@@ -173,6 +191,13 @@ async def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
     # Validate OTP value
     if payload.otp != record.otp:
         record.attempts += 1
+        if record.attempts >= 5:
+            LIVE_OTP_STORE.pop(phone, None)
+            LIVE_OTP_STORE.pop(raw_phone, None)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Too many failed attempts. Please request a new OTP."
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid OTP code. Please check and try again."
@@ -211,7 +236,10 @@ async def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
             village=payload.village or "Dharmaram",
             land_size_acres=3.5,
             soil_type="Black Cotton",
-            irrigation_source="Borewell"
+            irrigation_source="Borewell",
+            current_season="Kharif",
+            crops_data=[{"name": "Cotton", "variety": "Bunny", "season": "Kharif", "sowing_date": "2026-06-15"}],
+            completion_percentage=70
         )
         db.add(profile)
         db.commit()
@@ -222,6 +250,7 @@ async def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
 
     token_data = {
         "sub": user.id,
+        "farmer_id": user.id,
         "phone": user.phone_number,
         "name": user.full_name,
         "role": user.role,
@@ -234,10 +263,164 @@ async def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
         "token_type": "bearer",
         "user": {
             "id": user.id,
+            "farmer_id": user.id,
             "phone_number": user.phone_number,
             "full_name": user.full_name,
             "role": user.role,
             "preferred_lang": user.preferred_lang
+        }
+    }
+
+@router.post("/logout")
+async def logout():
+    """
+    Terminates farmer session cleanly.
+    """
+    return {
+        "status": "success",
+        "message": "Logged out successfully"
+    }
+
+@router.post("/register")
+async def register_farmer_alias(
+    payload: RegisterUserRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Register alias that accepts name, phone, language, and sets up User + FarmerProfile.
+    """
+    raw_phone = payload.phone_number or payload.phone
+    if not raw_phone:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Phone number is required for registration."
+        )
+    phone = normalize_phone(raw_phone)
+    full_name = payload.full_name or payload.name or f"Farmer {phone[-4:]}"
+    preferred_lang = payload.preferred_lang or payload.language or "te"
+
+    user = db.query(User).filter(
+        (User.phone_number == phone) | (User.phone_number == raw_phone) | (User.phone_number == f"+91{phone}") | (User.phone_number == phone.replace("+91", ""))
+    ).first()
+
+    raw_crops = payload.crops_data if payload.crops_data is not None else payload.crops
+    normalized_crops = []
+    if raw_crops:
+        for c in raw_crops:
+            if isinstance(c, dict):
+                normalized_crops.append(c)
+            elif isinstance(c, str):
+                normalized_crops.append({"name": c})
+
+    if not user:
+        user = User(
+            phone_number=phone,
+            full_name=full_name,
+            role="farmer",
+            preferred_lang=preferred_lang,
+            is_active=True,
+            is_verified=True
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        profile = FarmerProfile(
+            user_id=user.id,
+            state=payload.state or "Telangana",
+            district=payload.district or "Warangal",
+            mandal=payload.mandal or "Geesugonda",
+            village=payload.village or "Dharmaram",
+            land_size_acres=payload.land_size_acres or 0.0,
+            soil_type=payload.soil_type,
+            irrigation_source=payload.irrigation_source,
+            current_season=payload.current_season,
+            crops_data=normalized_crops,
+            completion_percentage=30
+        )
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+    else:
+        user.full_name = full_name
+        user.preferred_lang = preferred_lang
+        profile = user.farmer_profile
+        if not profile:
+            profile = FarmerProfile(
+                user_id=user.id,
+                state=payload.state or "Telangana",
+                district=payload.district or "Warangal",
+                mandal=payload.mandal or "Geesugonda",
+                village=payload.village or "Dharmaram",
+                land_size_acres=payload.land_size_acres or 0.0,
+                soil_type=payload.soil_type,
+                irrigation_source=payload.irrigation_source,
+                current_season=payload.current_season,
+                crops_data=normalized_crops,
+                completion_percentage=30
+            )
+            db.add(profile)
+        else:
+            if payload.state:
+                profile.state = payload.state
+            if payload.district:
+                profile.district = payload.district
+            if payload.mandal:
+                profile.mandal = payload.mandal
+            if payload.village:
+                profile.village = payload.village
+            if payload.land_size_acres is not None:
+                profile.land_size_acres = payload.land_size_acres
+            if payload.soil_type:
+                profile.soil_type = payload.soil_type
+            if payload.irrigation_source:
+                profile.irrigation_source = payload.irrigation_source
+            if payload.current_season:
+                profile.current_season = payload.current_season
+            if normalized_crops:
+                profile.crops_data = normalized_crops
+        db.commit()
+        db.refresh(profile)
+
+    from app.api.v1.endpoints.farmers import calculate_profile_completion
+    profile.completion_percentage = calculate_profile_completion(user, profile)
+    db.commit()
+    db.refresh(profile)
+
+    token_data = {
+        "sub": user.id,
+        "farmer_id": user.id,
+        "phone": user.phone_number,
+        "name": user.full_name,
+        "role": user.role,
+        "lang": user.preferred_lang
+    }
+    access_token = create_access_token(data=token_data)
+
+    return {
+        "status": "success",
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "farmer_id": user.id,
+            "phone_number": user.phone_number,
+            "full_name": user.full_name,
+            "role": user.role,
+            "preferred_lang": user.preferred_lang,
+            "profile": {
+                "state": profile.state,
+                "district": profile.district,
+                "mandal": profile.mandal,
+                "village": profile.village,
+                "land_size_acres": float(profile.land_size_acres or 0.0),
+                "soil_type": profile.soil_type,
+                "irrigation_source": profile.irrigation_source,
+                "current_season": profile.current_season,
+                "crops": profile.crops_data or [],
+                "crops_data": profile.crops_data or [],
+                "completion_percentage": profile.completion_percentage
+            }
         }
     }
 

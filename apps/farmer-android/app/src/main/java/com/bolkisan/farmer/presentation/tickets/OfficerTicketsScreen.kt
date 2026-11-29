@@ -205,6 +205,7 @@ fun TicketItemCard(
     val normStatus = ticket.status.uppercase()
     val isResolved = normStatus in setOf("RESOLVED", "CLOSED")
     val isResponded = normStatus in setOf("OFFICER RESPONDED", "RESPONDED", "WAITING_FOR_FARMER", "OFFICER_REPLIED", "OFFICER REPLIED")
+    val isSyncing = normStatus in setOf("SYNCING", "UPLOADING")
     val isSavedOffline = normStatus in setOf("SAVED_OFFLINE", "SAVED OFFLINE")
     val isPendingSync = normStatus in setOf("PENDING_SYNC", "PENDING SYNC")
 
@@ -225,6 +226,15 @@ fun TicketItemCard(
                 "te" -> "అధికారి సమాధానం ఇచ్చారు"
                 "hi" -> "अधिकारी ने उत्तर दिया"
                 else -> "OFFICER REPLIED"
+            }
+        )
+        isSyncing -> Triple(
+            Color(0xFFEFF6FF),
+            Color(0xFF1D4ED8),
+            when (currentLang) {
+                "te" -> "🔄 సింక్ అవుతోంది"
+                "hi" -> "🔄 सिंक हो रहा है"
+                else -> "SYNCING"
             }
         )
         isSavedOffline -> Triple(

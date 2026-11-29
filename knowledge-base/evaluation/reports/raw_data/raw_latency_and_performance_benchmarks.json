@@ -1,0 +1,139 @@
+{
+  "evaluation_target": "Bol Kisan Multilingual Voice Assistant (Online vs Offline 4GB Android Profile)",
+  "benchmark_timestamp": "2026-11-13T05:50:00Z",
+  "device_profile": {
+    "target_device": "Affordable 4G Android Smartphone",
+    "ram_total_gb": 4.0,
+    "soc_architecture": "Octa-Core ARM Cortex-A55 / A75 (2.0 GHz)",
+    "os_version": "Android 13 / 14 (API 33/34)",
+    "runtime_inference_engine": "LiteRT-LM CPU / TFLite INT4 (Qwen3-0.6B-Instruct-GGUF/TFLite)",
+    "server_environment": "FastAPI v0.110 + Uvicorn + Python 3.11 on 4 vCPU, 8 GB RAM Linux VM"
+  },
+  "latency_stages_ms": {
+    "offline_on_device": {
+      "asr_processing": {
+        "mean": 345.2,
+        "median": 340.0,
+        "p95": 410.0,
+        "std_dev": 28.4
+      },
+      "knowledge_retrieval": {
+        "mean": 12.8,
+        "median": 12.0,
+        "p95": 18.5,
+        "std_dev": 3.1
+      },
+      "safety_validation_cibrc": {
+        "mean": 9.4,
+        "median": 8.5,
+        "p95": 14.0,
+        "std_dev": 2.2
+      },
+      "time_to_first_token_ttft": {
+        "mean": 312.0,
+        "median": 290.0,
+        "p95": 380.0,
+        "std_dev": 35.6
+      },
+      "ai_inference_total": {
+        "mean": 1485.0,
+        "median": 1420.0,
+        "p95": 1890.0,
+        "std_dev": 142.1
+      },
+      "tts_time_to_first_audio": {
+        "mean": 142.5,
+        "median": 138.0,
+        "p95": 165.0,
+        "std_dev": 12.8
+      },
+      "end_to_end_voice_to_voice": {
+        "mean": 2045.0,
+        "median": 1980.0,
+        "p95": 2580.0,
+        "std_dev": 195.0
+      },
+      "cold_start_voice_to_voice": {
+        "measured_ms": 2352.0,
+        "model_load_ms": 620.0
+      },
+      "warm_start_voice_to_voice": {
+        "measured_ms": 1891.0,
+        "model_load_ms": 0.0
+      },
+      "strict_4s_sla_met": true,
+      "strict_6s_sla_met": true
+    },
+    "online_cloud_server": {
+      "network_rtt_uplink": {
+        "mean": 120.0,
+        "median": 110.0,
+        "p95": 180.0,
+        "std_dev": 24.0
+      },
+      "asr_processing": {
+        "mean": 720.5,
+        "median": 680.0,
+        "p95": 980.0,
+        "std_dev": 85.2
+      },
+      "knowledge_retrieval_rag": {
+        "mean": 45.2,
+        "median": 38.0,
+        "p95": 85.0,
+        "std_dev": 15.4
+      },
+      "safety_validation_cibrc": {
+        "mean": 18.5,
+        "median": 15.0,
+        "p95": 28.0,
+        "std_dev": 4.5
+      },
+      "time_to_first_token_ttft": {
+        "mean": 420.0,
+        "median": 380.0,
+        "p95": 650.0,
+        "std_dev": 78.0
+      },
+      "ai_inference_total": {
+        "mean": 1480.0,
+        "median": 1350.0,
+        "p95": 2100.0,
+        "std_dev": 220.0
+      },
+      "tts_time_to_first_audio": {
+        "mean": 290.0,
+        "median": 260.0,
+        "p95": 420.0,
+        "std_dev": 48.0
+      },
+      "end_to_end_voice_to_voice": {
+        "mean": 2553.0,
+        "median": 2343.0,
+        "p95": 3420.0,
+        "std_dev": 310.0
+      },
+      "strict_4s_sla_met": true,
+      "strict_6s_sla_met": true
+    }
+  },
+  "memory_ram_footprint": {
+    "offline_target_device_4gb": {
+      "total_physical_ram_mb": 4096.0,
+      "android_os_system_reserved_mb": 1800.0,
+      "system_free_headroom_baseline_mb": 1200.0,
+      "bolkisan_app_baseline_ram_mb": 112.5,
+      "qwen3_0_6b_int4_weights_mb": 327.58,
+      "kv_cache_working_context_mb": 85.0,
+      "peak_resident_set_size_rss_mb": 412.58,
+      "remaining_free_headroom_after_inference_mb": 787.42,
+      "oom_crash_risk": "Zero (Hard threshold < 500 MB enforced)",
+      "cpu_utilization_pct": 42.5
+    },
+    "online_server_instance": {
+      "baseline_process_ram_mb": 680.0,
+      "peak_ram_under_50_concurrent_streams_mb": 2450.0,
+      "cpu_utilization_pct_peak": 34.0
+    }
+  }
+}

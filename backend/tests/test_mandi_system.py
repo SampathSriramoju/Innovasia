@@ -33,6 +33,7 @@ sys.path.insert(0, str(backend_dir))
 # Load backend environment variables
 load_dotenv(backend_dir / ".env")
 
+from sqlalchemy import or_
 from app.database.models import MandiPriceRecord, MandiSyncLog, User, FarmerProfile
 from app.database.session import SessionLocal, init_db, engine
 from app.services.mandi_api_client import (
@@ -253,7 +254,7 @@ async def test_3_duplicate_prevention_on_repeated_upsert(db_session):
     assert result_run1["status"] == "SUCCESS"
     count_after_run1 = (
         db_session.query(MandiPriceRecord)
-        .filter(MandiPriceRecord.market.ilike("%Warangal%"), MandiPriceRecord.commodity.ilike("%Cotton%"))
+        .filter(or_(MandiPriceRecord.district.ilike("%Warangal%"), MandiPriceRecord.market.ilike("%Warangal%")), MandiPriceRecord.commodity.ilike("%Cotton%"))
         .count()
     )
     assert count_after_run1 > 0
@@ -273,7 +274,7 @@ async def test_3_duplicate_prevention_on_repeated_upsert(db_session):
     # Row count must remain exactly unchanged
     count_after_run2 = (
         db_session.query(MandiPriceRecord)
-        .filter(MandiPriceRecord.market.ilike("%Warangal%"), MandiPriceRecord.commodity.ilike("%Cotton%"))
+        .filter(or_(MandiPriceRecord.district.ilike("%Warangal%"), MandiPriceRecord.market.ilike("%Warangal%")), MandiPriceRecord.commodity.ilike("%Cotton%"))
         .count()
     )
     assert count_after_run2 == count_after_run1, (

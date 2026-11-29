@@ -47,13 +47,15 @@ data class OfflineBenchmarkResult(
     val firstAudioTtsLatencyMs: Long? = null,
     val totalVoiceToVoiceMs: Long? = null,
     val isColdStart: Boolean = false,
-    val meetsStrict6SecSla: Boolean = true
+    val meetsStrict6SecSla: Boolean = true,
+    val meetsStrict4SecSla: Boolean = (totalVoiceToVoiceMs ?: totalInferenceMs) < 4000L
 ) {
     // Backwards-compatible getters for existing callers and test suites
     val timeToFirstTokenMs: Long get() = timeToFirstChunkMs ?: 0L
     val tokenCount: Int get() = outputWordCount
     val tokensPerSecond: Double get() = chunksPerSecond ?: 0.0
     val isWithin6SecLimit: Boolean get() = (totalVoiceToVoiceMs ?: totalInferenceMs) <= 6000L
+    val isWithin4SecLimit: Boolean get() = (totalVoiceToVoiceMs ?: totalInferenceMs) < 4000L
     val effectiveVoiceToVoiceSeconds: Double? get() = voiceToVoiceLatencySeconds ?: totalVoiceToVoiceMs?.let { it / 1000.0 }
 }
 
@@ -93,33 +95,37 @@ class OfflineInferenceEngine(private val context: Context) {
         }
 
         fun buildGroundedPrompt(query: String, contextText: String, language: String): String {
+            val compactContext = if (contextText.length > 800) contextText.take(800) + "..." else contextText
             val langInstruction = when (language) {
                 "te" -> """
                     భాష: స్పష్టమైన, సహజమైన, సరళమైన తెలుగు.
                     శైలి: రైతుతో ఆప్యాయంగా మాట్లాడే వ్యవసాయ నిపుణుడిలా సమాధానం ఇవ్వండి.
                     ఖచ్చితమైన నియమాలు:
-                    1. సమాధానం కేవలం 3 నుండి 5 చిన్న, ఆచరణాత్మక అంశాలలో (bullet points) నేరుగా ఉండాలి.
-                    2. శాస్త్రీయ లాటిన్ పేర్లు (ఉదా: Pectinophora gossypiella) ఎట్టి పరిస్థితుల్లోనూ వాడవద్దు. రైతులకు తెలిసిన సాధారణ పేర్లు (ఉదా: గులాబీ రంగు పురుగు) మాత్రమే వాడండి.
-                    3. రసాయన మందుల మోతాదును ఎకరానికి చెప్పడంతో పాటు సాధారణ 15 లీటర్ల వీపు బారెడు పంపుకు ఎంత కలపాలో స్పష్టంగా చెప్పండి.
-                    4. అస్పష్టమైన లక్షణాలు: రైతు ప్రశ్నలోని లక్షణాలు అసంపూర్తిగా ఉంటే (ఉదా: ఆకులు పసుపు రంగు మారడం, ముడత రావడం), ఒకే పురుగుపై తొందరపడి ఒకే నిర్ధారణ చేయవద్దు. 2-3 ముఖ్యమైన అవకాశాలను తెలిపి, రైతు తన పొలంలో గమనించాల్సిన 1-2 స్పష్టమైన పరిశీలన ప్రశ్నలు అడగండి.
+                    1. సమాధానం కేవలం 3 నుండి 5 చిన్న, ఆచరణాత్మక అంశాలలో (bullet points) నేరుగా ఉండాలి. 2-3 సంక్షిప్త వాక్యాలలో ముగించండి.
+                    2. పరిచయ వాక్యాలు ('ఖచ్చితంగా!...', 'వ్యవసాయ సహాయకుడిగా...') లేకుండా నేరుగా ఆచరణాత్మక చర్యతో ప్రారంభించండి. విధానాలు లేదా మందుల పిచికారీ వివరించేటప్పుడు స్పష్టమైన సంఖ్యలతో కూడిన దశలను (1., 2., 3.) ఉపయోగించండి.
+                    3. శాస్త్రీయ లాటిన్ పేర్లు (ఉదా: Pectinophora gossypiella) ఎట్టి పరిస్థితుల్లోనూ వాడవద్దు. రైతులకు తెలిసిన సాధారణ పేర్లు (ఉదా: గులాబీ రంగు పురుగు) మాత్రమే వాడండి.
+                    4. రసాయన మందుల మోతాదును ఎకరానికి చెప్పడంతో పాటు సాధారణ 15 లీటర్ల వీపు బారెడు పంపుకు ఎంత కలపాలో స్పష్టంగా చెప్పండి (CIBRC ప్రమాణాలు).
+                    5. అస్పష్టమైన లక్షణాలు: రైతు ప్రశ్నలోని లక్షణాలు అసంపూర్తిగా లేదా అస్పష్టంగా ఉంటే, ఒకే పురుగుపై తొందరపడి ఒకే నిర్ధారణ చేయవద్దు. 2-3 ముఖ్యమైన అవకాశాలను తెలిపి, రైతు తన పొలంలో గమనించాల్సిన 1-2 స్పష్టమైన పరిశీలన ప్రశ్నలు అడగండి. సమాచారం రికార్డులలో లేకపోతే లేదా అస్పష్టంగా ఉంటే, ఊహించి చెప్పకుండా ఖచ్చితమైన సమాచారం లేదని స్పష్టంగా తెలిపి, వ్యవసాయ విస్తరణ అధికారిని (MAO) సంప్రదించమని సూచించండి.
                 """.trimIndent()
                 "hi" -> """
                     भाषा: सरल, व्यावहारिक और स्पष्ट हिंदी।
                     शैली: किसान से सीधे, सम्मानजनक और आत्मीय भाव से बात करें।
                     सख्त नियम:
-                    1. उत्तर केवल 3 से 5 छोटे, व्यावहारिक बिंदुओं (bullet points) में सीधे रखें।
-                    2. वैज्ञानिक लैटिन नाम (जैसे Pectinophora gossypiella) बिल्कुल न लिखें; आम बोलचाल के नाम (जैसे गुलाबी सुंडी) ही लिखें।
-                    3. रासायनिक दवा की सिफारिश करते समय 15 लीटर वाले नैपसैक पंप के हिसाब से सटीक मात्रा जरूर बताएं।
-                    4. अस्पष्ट लक्षण: यदि किसान के प्रश्न में लक्षण अधूरे या अस्पष्ट हैं (जैसे पत्तियां पीली पड़ना या मुड़ना), तो सीधे किसी एक कीट का दावा न करें। 2-3 संभावित कारण बताएं और स्थिति स्पष्ट करने के लिए 1-2 सीधे प्रश्न पूछें।
+                    1. उत्तर केवल 3 से 5 छोटे, व्यावहारिक बिंदुओं (bullet points) में सीधे रखें। 2-3 संक्षिप्त वाक्यों में समेटें।
+                    2. किसी भी अनावश्यक भूमिका ('ज़रूर!...', 'कृषि सहायक के रूप में...') के बिना सीधे कार्रवाई से शुरू करें। प्रक्रिया या उपचार बताते समय स्पष्ट क्रमांकित चरणों (1., 2., 3.) का उपयोग करें।
+                    3. वैज्ञानिक लैटिन नाम (जैसे Pectinophora gossypiella) बिल्कुल न लिखें; आम बोलचाल के नाम (जैसे गुलाबी सुंडी) ही लिखें।
+                    4. रासायनिक दवा की सिफारिश करते समय 15 लीटर वाले नैपसैक पंप के हिसाब से सटीक मात्रा जरूर बताएं (CIBRC नियम)।
+                    5. अनिश्चित या अपूर्ण जानकारी: यदि जानकारी सत्यापित रिकॉर्ड में नहीं है, तो अनुमान न लगाएं। स्पष्ट कहें कि विवरण उपलब्ध नहीं है और कृषि अधिकारी से संपर्क करें।
                 """.trimIndent()
                 else -> """
                     Language: Clear, conversational, farmer-friendly English for an Indian agricultural context.
                     Tone: Practical, respectful, helpful agricultural advisor.
                     Strict Rules:
-                    1. Keep the advisory concise: strictly 3 to 5 actionable bullet points.
-                    2. Never dump raw academic Latin binomials (e.g. Pectinophora gossypiella). Use standard common names (e.g. Pink Bollworm).
-                    3. Present chemical controls clearly with exact knapsack pump dosage per standard 15-litre tank alongside acre rates.
-                    4. Vague Symptoms: If the symptoms described are general or incomplete (e.g. yellowing, curling, wilting), do NOT jump to a single definitive diagnosis. Outline 2-3 differential possibilities supported by the card and ask 1-2 quick diagnostic field questions.
+                    1. Keep the advisory concise: strictly 3 to 5 actionable bullet points (2-3 concise sentences).
+                    2. Never use fluffy introductions ('Certainly! Here is...', 'As an agricultural assistant...'). Start immediately with the action. Use clear numbered steps (1., 2., 3.) for procedures.
+                    3. Never dump raw academic Latin binomials (e.g. Pectinophora gossypiella). Use standard common names (e.g. Pink Bollworm).
+                    4. Present chemical controls clearly with exact knapsack pump dosage per standard 15-litre tank alongside acre rates.
+                    5. Uncertainty Over Guessing: If symptoms or information are uncertain or missing from verified ICAR context, state uncertainty clearly instead of guessing.
                 """.trimIndent()
             }
 
@@ -130,12 +136,12 @@ class OfflineInferenceEngine(private val context: Context) {
                 $langInstruction
 
                 ### VERIFIED AGRICULTURAL CONTEXT (Ground Truth - Strictly Adhere):
-                $contextText
+                $compactContext
 
                 ### FARMER QUERY:
                 $query
 
-                Respond directly with the actionable advice. No meta-commentary, no greetings, no introductory fluff.
+                Respond directly with concise actionable advice (2-3 sentences max). No greetings, no introductory fluff.
             """.trimIndent()
         }
     }
@@ -203,7 +209,7 @@ class OfflineInferenceEngine(private val context: Context) {
                     val gpuConfig = EngineConfig(
                         modelPath = modelFile.absolutePath,
                         backend = Backend.GPU(),
-                        maxNumTokens = 4096
+                        maxNumTokens = 1024
                     )
                     val newEngine = Engine(gpuConfig)
                     newEngine.initialize()
@@ -220,13 +226,13 @@ class OfflineInferenceEngine(private val context: Context) {
                 }
             }
 
-            // Step 2: CPU Multi-threaded fallback
+            // Step 2: CPU Multi-threaded fallback (4 cores optimized for big.LITTLE mobile CPUs)
             try {
                 Log.i(tag, "Initializing LiteRT-LM CPU backend (4 threads)...")
                 val cpuConfig = EngineConfig(
                     modelPath = modelFile.absolutePath,
                     backend = Backend.CPU(threadCount = 4),
-                    maxNumTokens = 4096
+                    maxNumTokens = 1024
                 )
                 val newEngine = Engine(cpuConfig)
                 newEngine.initialize()
@@ -257,7 +263,8 @@ class OfflineInferenceEngine(private val context: Context) {
         preferredRuntime: EdgeRuntime = EdgeRuntime.LITERT_LM_CPU,
         asrLatencyMs: Long? = null,
         retrievalLatencyMs: Long? = null,
-        firstAudioTtsLatencyMs: Long? = null
+        firstAudioTtsLatencyMs: Long? = null,
+        onFirstSentenceAvailable: ((String) -> Unit)? = null
     ): OfflineBenchmarkResult = withContext(Dispatchers.Default) {
         val (totalRamGb, freeRamMb) = getDeviceRamInfo()
         val caps = OfflineModelManager.getOfflineCapabilities(context)
@@ -363,6 +370,7 @@ class OfflineInferenceEngine(private val context: Context) {
                 var firstTokenMs = 0L
                 var streamChunks = 0
                 val responseBuilder = StringBuilder()
+                var hasDispatchedFirstSentence = false
 
                 try {
                     val latch = java.util.concurrent.CountDownLatch(1)
@@ -376,6 +384,20 @@ class OfflineInferenceEngine(private val context: Context) {
                                 }
                                 streamChunks++
                                 responseBuilder.append(textChunks)
+
+                                // Early audio streaming: trigger first sentence speaking as soon as punctuation is detected
+                                if (!hasDispatchedFirstSentence && onFirstSentenceAvailable != null) {
+                                    val currentAcc = responseBuilder.toString()
+                                    val cleanedAcc = cleanModelResponse(currentAcc)
+                                    val sentenceDelim = cleanedAcc.indexOfAny(charArrayOf('.', '!', '?', '\n', '।'))
+                                    if (sentenceDelim > 15) {
+                                        val firstSentence = cleanedAcc.substring(0, sentenceDelim + 1).trim()
+                                        if (firstSentence.length >= 15) {
+                                            hasDispatchedFirstSentence = true
+                                            onFirstSentenceAvailable.invoke(firstSentence)
+                                        }
+                                    }
+                                }
                             }
                         }
                         override fun onDone() {
@@ -649,6 +671,19 @@ class OfflineInferenceEngine(private val context: Context) {
 
     fun closeEngine() {
         closeInternal()
+    }
+
+    /**
+     * Thread-safe suspension unload used before initializing the on-device vision model
+     * so Qwen3-0.6B and SmolVLM2-500M do not occupy RAM simultaneously.
+     */
+    suspend fun releaseEngineForMemoryPressure() = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            if (isEngineInitialized || engine != null) {
+                Log.i(tag, "Releasing Qwen3-0.6B engine to free RAM for on-device vision model.")
+                closeInternal()
+            }
+        }
     }
 
     private fun isEmulator(): Boolean {

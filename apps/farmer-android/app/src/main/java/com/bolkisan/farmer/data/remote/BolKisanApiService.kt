@@ -17,6 +17,23 @@ interface BolKisanApiService {
     @POST("auth/verify-otp")
     suspend fun verifyOtp(@Body request: OTPVerifyDto): Response<AuthTokenResponseDto>
 
+    @POST("farmers/location")
+    suspend fun updateFarmerLocation(
+        @Header("Authorization") token: String? = null,
+        @Body location: FarmerLocationUpdateDto
+    ): Response<FarmerLocationResponseDto>
+
+    @GET("farmers/profile")
+    suspend fun getFarmerProfile(
+        @Header("Authorization") token: String? = null
+    ): Response<FarmerProfileDto>
+
+    @PUT("farmers/profile")
+    suspend fun updateFarmerProfile(
+        @Header("Authorization") token: String? = null,
+        @Body profile: FarmerProfileUpdateDto
+    ): Response<FarmerProfileDto>
+
     @GET("crops/")
     suspend fun getCrops(): Response<List<CropDto>>
 
@@ -108,6 +125,16 @@ interface BolKisanApiService {
         @Query("market") market: String? = null,
         @Query("limit") limit: Int = 100
     ): Response<MandiPricesResponseDto>
+
+    @GET("mandi/nearby")
+    suspend fun getNearbyMarketPrices(
+        @Query("latitude") latitude: Double,
+        @Query("longitude") longitude: Double,
+        @Query("radius_km") radiusKm: Double = 150.0,
+        @Query("commodity") commodity: String? = null,
+        @Query("sort_by") sortBy: String = "distance",
+        @Query("limit") limit: Int = 100
+    ): Response<NearbyMandiPricesResponseDto>
 
     @GET("market-prices/sync-status")
     suspend fun getMarketPricesSyncStatus(): Response<MandiSyncStatusDto>

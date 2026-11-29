@@ -13,18 +13,22 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Initializing Bol Kisan Database schema...")
-    try:
-        init_db()
-        logger.info("Database tables initialized successfully.")
-    except Exception as e:
-        logger.error(f"Error during database initialization: {e}")
+    import os
+    if not os.environ.get("TESTING") and not os.environ.get("PYTEST_CURRENT_TEST"):
+        logger.info("Initializing Bol Kisan Database schema...")
+        try:
+            init_db()
+            logger.info("Database tables initialized successfully.")
+        except Exception as e:
+            logger.error(f"Error during database initialization: {e}")
 
     # Start automated Mandi price background scheduler (~12 hours)
     from app.services.mandi_scheduler import mandi_scheduler
+    import os
     try:
-        await mandi_scheduler.start()
-        logger.info("Mandi price sync scheduler started in lifespan.")
+        if not os.environ.get("TESTING") and not os.environ.get("PYTEST_CURRENT_TEST"):
+            await mandi_scheduler.start()
+            logger.info("Mandi price sync scheduler started in lifespan.")
     except Exception as e:
         logger.error(f"Error starting mandi scheduler: {e}")
 
@@ -32,8 +36,9 @@ async def lifespan(app: FastAPI):
 
     # Shutdown background scheduler gracefully
     try:
-        await mandi_scheduler.stop()
-        logger.info("Mandi price sync scheduler stopped gracefully.")
+        if mandi_scheduler.is_running:
+            await mandi_scheduler.stop()
+            logger.info("Mandi price sync scheduler stopped gracefully.")
     except Exception as e:
         logger.error(f"Error stopping mandi scheduler: {e}")
 
@@ -155,9 +160,17 @@ async def sms_demo_page():
     return HTMLResponse(content="<h1>Bol Kisan SMS Fallback Simulator</h1><p>Demo template not found.</p>", status_code=200)
 
 
-# Private uploads directory ensured (served exclusively through authenticated API endpoints)
-uploads_dir = Path(__file__).resolve().parent / "static" / "uploads" / "diseases"
-uploads_dir.mkdir(parents=True, exist_ok=True)
+# Static directory setup and mounting (serves crop inspection photographs and attachments)
+api_static_dir = Path(__file__).resolve().parent / "api" / "static"
+api_static_dir.mkdir(parents=True, exist_ok=True)
+(api_static_dir / "uploads" / "diseases").mkdir(parents=True, exist_ok=True)
+
+app_static_dir = Path(__file__).resolve().parent / "static" / "uploads" / "diseases"
+app_static_dir.mkdir(parents=True, exist_ok=True)
+
+# Mount static files for dashboard and mobile clients
+app.mount("/static", StaticFiles(directory=str(api_static_dir)), name="static")
+app.mount(f"{settings.API_V1_STR}/static", StaticFiles(directory=str(api_static_dir)), name="api_v1_static")
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 # Backwards-compatible route alias for nested prefixes (e.g., Android /api/v1/api/v1/...)

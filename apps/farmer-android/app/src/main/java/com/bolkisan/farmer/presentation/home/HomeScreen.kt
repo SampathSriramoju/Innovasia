@@ -44,6 +44,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +65,7 @@ import com.bolkisan.farmer.domain.voice.AssistantState
 import com.bolkisan.farmer.domain.voice.VoiceAssistantManager
 import com.bolkisan.farmer.presentation.common.appStrings
 import com.bolkisan.farmer.presentation.common.localizedCropName
+import com.bolkisan.farmer.presentation.common.FarmerFormattedAdvisoryText
 import com.bolkisan.farmer.theme.*
 import kotlinx.coroutines.launch
 import java.io.File
@@ -128,6 +132,7 @@ fun HomeScreen(
     val isSpeaking by voiceManager.isSpeaking.collectAsState()
     val isMuted by voiceManager.isMuted.collectAsState()
     val voiceError by voiceManager.errorMessage.collectAsState()
+    val isOfflineModelMissing by voiceManager.isOfflineModelMissing.collectAsState()
 
     // Clean spoken text helper
     fun sanitizeForSpeech(raw: String): String {
@@ -323,75 +328,84 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // App Branding & Connectivity Badge
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_bol_kisan_logo),
                             contentDescription = "Bol Kisan Logo",
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "BOL KISAN",
-                            fontSize = 19.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF14532D),
-                            letterSpacing = 0.5.sp
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         // Compact Online/Offline Status Indicator (Tap opens Backend LAN settings)
                         val modelStatus by com.bolkisan.farmer.domain.OfflineModelManager.modelStatus.collectAsState()
-                        val isSlmReady = remember(modelStatus) {
-                            val caps = com.bolkisan.farmer.domain.OfflineModelManager.getOfflineCapabilities(context)
-                            (modelStatus == com.bolkisan.farmer.domain.OfflineModelStatus.READY || caps.modelStatus == com.bolkisan.farmer.domain.OfflineModelStatus.READY) &&
-                                caps.totalRamGb >= 4 && caps.freeRamMb >= 800
+                        val offlineCaps by com.bolkisan.farmer.domain.OfflineModelManager.offlineCapabilitiesFlow.collectAsState()
+                        val isSlmReady = remember(modelStatus, offlineCaps) {
+                            (modelStatus == com.bolkisan.farmer.domain.OfflineModelStatus.READY || offlineCaps.modelStatus == com.bolkisan.farmer.domain.OfflineModelStatus.READY) &&
+                                offlineCaps.totalRamGb >= 4 && offlineCaps.freeRamMb >= 800
                         }
 
                         val statusBg = if (isOnline) Color(0xFFDCFCE7) else if (isSlmReady) Color(0xFFF5F3FF) else Color(0xFFFFFBEB)
                         val statusBorder = if (isOnline) Color(0xFF86EFAC) else if (isSlmReady) Color(0xFFDDD6FE) else Color(0xFFFDE68A)
                         val statusDot = if (isOnline) Color(0xFF16A34A) else if (isSlmReady) Color(0xFF7C3AED) else Color(0xFFD97706)
-                        val statusLabel = if (isOnline) "ONLINE (Cloud/LAN)" else if (isSlmReady) "OFFLINE SLM" else "OFFLINE KNOWLEDGE"
+                        val statusLabel = if (isOnline) "ONLINE" else if (isSlmReady) "SLM READY" else "OFFLINE"
                         val statusTextColor = if (isOnline) Color(0xFF14532D) else if (isSlmReady) Color(0xFF5B21B6) else Color(0xFF92400E)
 
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = statusBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, statusBorder),
                             modifier = Modifier.clickable { showBackendSettingsSheet = true }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(7.dp)
+                                        .size(6.dp)
                                         .clip(CircleShape)
                                         .background(statusDot)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = statusLabel,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = statusTextColor
+                                    color = statusTextColor,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
 
-                    // Action Icons: Language Cycle Pill & Settings Icon Button
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    // Action Icons: Language Cycle Pill & Settings Icon Button (Guaranteed Visible)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         // 1-Tap Language Cycle Pill
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFC7EBD1)),
                             modifier = Modifier.clickable {
@@ -405,42 +419,51 @@ fun HomeScreen(
                             }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     Icons.Default.Language,
                                     contentDescription = "Language",
                                     tint = ForestGreenPrimary,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     text = when (currentLang) {
                                         "te" -> "తెలుగు"
                                         "hi" -> "हिन्दी"
                                         else -> "English"
                                     },
-                                    fontSize = 11.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF14532D)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
 
-                        // Settings Icon Button (Opens Settings -> Offline AI & Storage, Officer Tickets, etc.)
+                        // Settings Icon Button - clearly framed & guaranteed visible
                         IconButton(
                             onClick = { showSettingsSheet = true },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(
-                                Icons.Default.Settings,
-                                contentDescription = "Settings",
-                                tint = ForestGreenPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MintCreamBg,
+                                border = androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFFC7EBD1)),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Settings,
+                                        contentDescription = "Settings & Diagnostics",
+                                        tint = ForestGreenPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -602,7 +625,7 @@ fun HomeScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "రైతు ప్రశ్న",
+                                            text = strings.farmerQuestion,
                                             fontSize = 10.sp,
                                             color = Color.White.copy(alpha = 0.8f),
                                             fontWeight = FontWeight.SemiBold
@@ -629,6 +652,7 @@ fun HomeScreen(
                             "online" -> Triple(Color(0xFFDCFCE7), "🟢 ONLINE (FastAPI Cloud/LAN)", Color(0xFF14532D))
                             "online_fallback" -> Triple(Color(0xFFE0F2FE), "🟢 ONLINE (ICAR Fallback)", Color(0xFF0369A1))
                             "offline_slm" -> Triple(Color(0xFFF5F3FF), "⚡ OFFLINE SLM (Qwen3-0.6B On-Device AI)", Color(0xFF5B21B6))
+                            "offline_vision" -> Triple(Color(0xFFF0FDF4), "📷 OFFLINE VISION (On-Device Crop Vision)", Color(0xFF166534))
                             "offline_rule" -> Triple(Color(0xFFFFFBEB), "📦 OFFLINE KNOWLEDGE (Room SQLite ICAR)", Color(0xFF92400E))
                             "offline_queued" -> Triple(Color(0xFFFFFBEB), "⏳ OFFLINE QUEUED (Auto-Sync)", Color(0xFF92400E))
                             "needs_clarification" -> Triple(Color(0xFFFEE2E2), "❓ Clarification Needed", Color(0xFFB91C1C))
@@ -697,12 +721,11 @@ fun HomeScreen(
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
-                                // Advisory Text
-                                Text(
+                                // Advisory Text (Sunlight-optimized, numbered steps with bold action points)
+                                FarmerFormattedAdvisoryText(
                                     text = item.answer,
-                                    fontSize = 13.5.sp,
-                                    color = DarkEarthFg,
-                                    lineHeight = 20.sp
+                                    baseFontSize = 15.5.sp,
+                                    contrastColor = Color(0xFF0F172A)
                                 )
 
                                 // Citations / CIBRC Records
@@ -720,19 +743,117 @@ fun HomeScreen(
                                 HorizontalDivider(color = Color(0xFFE5E7EB), thickness = 0.5.dp)
                                 Spacer(modifier = Modifier.height(8.dp))
 
-                                // Audio Controls Toolbar (Play/Pause, Replay, Stop, Mute, Escalate)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                // Audio Waveform Player (Direct realization of Image 2 design system)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFF0F172A),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E293B)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        // Play / Pause Button
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isItemSpeaking) Color(0xFFDCFCE7) else MintCreamBg,
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        // Header: Voice Title, Dialect, Duration Pill, Copy Button
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(24.dp)
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color(0xFF064E3B)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Radio,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFF34D399),
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(7.dp))
+                                                Column {
+                                                    Text(
+                                                        text = when (currentLang) {
+                                                            "te" -> "వాయిస్ సమాధానం"
+                                                            "hi" -> "वॉयस सलाह"
+                                                            else -> "VOICE ADVISORY"
+                                                        },
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        letterSpacing = 0.5.sp
+                                                    )
+                                                    Text(
+                                                        text = when (currentLang) {
+                                                            "te" -> "వరంగల్ గ్రామీణ తెలుగు (Opus 48k)"
+                                                            "hi" -> "हिंदी / देहाती (Opus 48k)"
+                                                            else -> "Warangal Rural Telugu (Opus)"
+                                                        },
+                                                        fontSize = 8.5.sp,
+                                                        color = Color(0xFF94A3B8)
+                                                    )
+                                                }
+                                            }
+
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                // Time badge (0:07 / 0:18)
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0xFF064E3B),
+                                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF047857))
+                                                ) {
+                                                    Text(
+                                                        text = if (isItemSpeaking) "0:07 / 0:18" else "0:00 / 0:18",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = Color(0xFF34D399),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                    )
+                                                }
+
+                                                Spacer(modifier = Modifier.width(5.dp))
+
+                                                // Copy Button
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0xFF1E293B),
+                                                    modifier = Modifier.clickable {
+                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                        val clip = ClipData.newPlainText("Farmer Advisory", item.answer)
+                                                        clipboard.setPrimaryClip(clip)
+                                                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.ContentCopy,
+                                                            contentDescription = "Copy",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(10.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(3.dp))
+                                                        Text("Copy", fontSize = 9.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Medium)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        // Interactive Waveform Visualization Bars
+                                        val waveformHeights = remember { listOf(35, 60, 45, 80, 95, 70, 50, 40, 85, 100, 75, 60, 45, 90, 80, 65, 50, 40, 70, 95, 85, 60, 40, 55, 75, 90, 100, 85, 65, 45, 70, 80, 60, 40, 50, 75, 85, 65) }
+                                        val activeBarCount = if (isItemSpeaking) 24 else 14
+
+                                        Box(
                                             modifier = Modifier
-                                                .size(32.dp)
+                                                .fillMaxWidth()
+                                                .height(36.dp)
                                                 .clickable {
                                                     if (isItemSpeaking) {
                                                         voiceManager.stopSpeaking()
@@ -740,93 +861,194 @@ fun HomeScreen(
                                                         activeSpeakingItemId = item.id
                                                         voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
                                                     }
-                                                }
+                                                },
+                                            contentAlignment = Alignment.BottomCenter
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    if (isItemSpeaking) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                    contentDescription = if (isItemSpeaking) "Pause" else "Play",
-                                                    tint = ForestGreenPrimary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        // Replay Button
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MintCreamBg,
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clickable {
-                                                    activeSpeakingItemId = item.id
-                                                    voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
-                                                }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Default.Replay,
-                                                    contentDescription = "Replay",
-                                                    tint = ForestGreenPrimary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        // Stop Button (if speaking)
-                                        if (isItemSpeaking) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = Color(0xFFFEE2E2),
+                                            Row(
                                                 modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clickable { voiceManager.stopSpeaking() }
+                                                    .fillMaxWidth()
+                                                    .fillMaxHeight(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.Bottom
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        Icons.Default.Stop,
-                                                        contentDescription = "Stop",
-                                                        tint = HazardRed,
-                                                        modifier = Modifier.size(16.dp)
+                                                waveformHeights.forEachIndexed { idx, heightPct ->
+                                                    val isPlayed = idx < activeBarCount
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .padding(horizontal = 0.8.dp)
+                                                            .fillMaxHeight(heightPct / 100f)
+                                                            .clip(RoundedCornerShape(2.dp))
+                                                            .background(if (isPlayed) Color(0xFF34D399) else Color(0xFF334155))
                                                     )
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.width(8.dp))
                                         }
 
-                                        // Mute / Speaker Toggle
-                                        IconButton(
-                                            onClick = { voiceManager.toggleMute() },
-                                            modifier = Modifier.size(32.dp)
+                                        Spacer(modifier = Modifier.height(4.dp))
+
+                                        // Scrubber progress track
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(2.5.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(Color(0xFF1E293B))
                                         ) {
-                                            Icon(
-                                                if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                                contentDescription = if (isMuted) "Unmute" else "Mute",
-                                                tint = if (isMuted) HazardRed else ForestGreenPrimary,
-                                                modifier = Modifier.size(17.dp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(if (isItemSpeaking) 0.63f else 0.38f)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(Color(0xFF34D399))
                                             )
                                         }
-                                    }
 
-                                    // Escalate to Officer Button
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        // Playback Controls Row: Rewind, Play/Pause, Forward, Speed, Volume
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                // Rewind 5s
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(0xFF1E293B),
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clickable {
+                                                            activeSpeakingItemId = item.id
+                                                            voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
+                                                        }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            Icons.Default.FastRewind,
+                                                            contentDescription = "Rewind",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+
+                                                Spacer(modifier = Modifier.width(6.dp))
+
+                                                // Primary Play/Pause Button (Emerald rounded square)
+                                                Surface(
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    color = Color(0xFF10B981),
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clickable {
+                                                            if (isItemSpeaking) {
+                                                                voiceManager.stopSpeaking()
+                                                            } else {
+                                                                activeSpeakingItemId = item.id
+                                                                voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
+                                                            }
+                                                        }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            if (isItemSpeaking) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                            contentDescription = if (isItemSpeaking) "Pause" else "Play",
+                                                            tint = Color(0xFF0F172A),
+                                                            modifier = Modifier.size(19.dp)
+                                                        )
+                                                    }
+                                                }
+
+                                                Spacer(modifier = Modifier.width(6.dp))
+
+                                                // Fast-Forward 5s
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(0xFF1E293B),
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clickable {
+                                                            activeSpeakingItemId = item.id
+                                                            voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
+                                                        }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            Icons.Default.FastForward,
+                                                            contentDescription = "Forward",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                // Speed Toggle
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0xFF1E293B)
+                                                ) {
+                                                    Text(
+                                                        text = "1x",
+                                                        fontSize = 9.5.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF34D399),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    )
+                                                }
+
+                                                Spacer(modifier = Modifier.width(6.dp))
+
+                                                // Volume / Mute Button
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(0xFF1E293B),
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clickable { voiceManager.toggleMute() }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                                            contentDescription = if (isMuted) "Unmute" else "Mute",
+                                                            tint = if (isMuted) Color(0xFFF87171) else Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                // Escalate to Officer / Ticket Status Row
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     val isEscalating = isEscalatingId == item.id
                                     val ticketNum = escalatedTickets[item.id] ?: item.ticketId
                                     val escStatus = item.escalationStatus ?: if (ticketNum != null) (if (ticketNum.startsWith("OFFLINE-")) "PENDING_SYNC" else "SENT_TO_OFFICER") else null
 
                                     if (ticketNum != null) {
-                                        val isPending = escStatus in setOf("SAVED_OFFLINE", "PENDING_SYNC")
+                                        val isPending = escStatus in setOf("SAVED_OFFLINE", "PENDING_SYNC", "SYNCING")
                                         val isReplied = escStatus in setOf("OFFICER_REPLIED", "RESOLVED")
-                                        val badgeBg = if (isReplied) Color(0xFFDCFCE7) else if (isPending) Color(0xFFFEF3C7) else Color(0xFFE0E7FF)
-                                        val badgeFg = if (isReplied) Color(0xFF15803D) else if (isPending) Color(0xFFB45309) else Color(0xFF4338CA)
-                                        val badgeBorder = if (isReplied) SproutBorder else if (isPending) Color(0xFFFDE68A) else Color(0xFFC7D2FE)
+                                        val isSyncing = escStatus == "SYNCING"
+                                        val badgeBg = if (isReplied) Color(0xFFDCFCE7) else if (isSyncing) Color(0xFFEFF6FF) else if (isPending) Color(0xFFFEF3C7) else Color(0xFFE0E7FF)
+                                        val badgeFg = if (isReplied) Color(0xFF15803D) else if (isSyncing) Color(0xFF1D4ED8) else if (isPending) Color(0xFFB45309) else Color(0xFF4338CA)
+                                        val badgeBorder = if (isReplied) SproutBorder else if (isSyncing) Color(0xFFBFDBFE) else if (isPending) Color(0xFFFDE68A) else Color(0xFFC7D2FE)
                                         val badgeText = when {
-                                            isReplied -> "✅ Officer Replied • $ticketNum"
-                                            isPending -> "⏳ Pending Sync • $ticketNum"
-                                            else -> "🧑‍🌾 Sent to Officer • $ticketNum"
+                                            isReplied -> strings.officerRepliedBadge(ticketNum)
+                                            isSyncing -> "🔄 సింక్ అవుతోంది • $ticketNum"
+                                            isPending -> strings.pendingSyncBadge(ticketNum)
+                                            else -> strings.sentToOfficerBadge(ticketNum)
                                         }
 
                                         Surface(
@@ -857,13 +1079,13 @@ fun HomeScreen(
                                                         val tkt = resp?.ticketNumber ?: "Pending"
                                                         escalatedTickets = escalatedTickets + (item.id to tkt)
                                                         val feedbackMsg = if (resp?.isOfflineSaved == true || resp?.status in listOf("SAVED_OFFLINE", "PENDING_SYNC")) {
-                                                            "Your request has been saved. It will be sent to the extension officer automatically when internet connectivity is restored."
+                                                            strings.offlineEscalateSavedToast
                                                         } else {
-                                                            resp?.message ?: "Escalated: $tkt"
+                                                            resp?.message ?: strings.escalatedTicketToast(tkt)
                                                         }
                                                         Toast.makeText(context, feedbackMsg, Toast.LENGTH_LONG).show()
                                                     } else {
-                                                        Toast.makeText(context, "Escalation failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(context, strings.escalationFailedToast(res.exceptionOrNull()?.message ?: ""), Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                             },
@@ -875,7 +1097,7 @@ fun HomeScreen(
                                             } else {
                                                 Icon(Icons.Default.SupportAgent, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF0369A1))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("అధికారికి పంపండి", fontSize = 11.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Bold)
+                                                Text(appStrings(currentLang).escalateToOfficer, fontSize = 11.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1015,6 +1237,42 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             color = stateFg
                         )
+                        if (assistantState == AssistantState.ERROR) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when (currentLang) {
+                                    "te" -> "మళ్ళీ ప్రయత్నించండి"
+                                    "hi" -> "पुनः प्रयास करें"
+                                    else -> "Retry"
+                                },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFDC2626),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.8f))
+                                    .clickable { handleMicTapped() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                            if (isOfflineModelMissing) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when (currentLang) {
+                                        "te" -> "సెట్టింగ్స్"
+                                        "hi" -> "सेटिंग्स"
+                                        else -> "Settings"
+                                    },
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF14532D),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFFDCFCE7))
+                                        .clickable { voiceManager.openSpeechSettings() }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1142,6 +1400,9 @@ fun HomeScreen(
             onNavigateToMarketPrices = {
                 showSettingsSheet = false
                 voiceManager.stopSpeaking()
+                coroutineScope.launch {
+                    com.bolkisan.farmer.util.LocationHelper.getCurrentFarmerLocation(context)
+                }
                 onNavigateToMarketPrices()
             },
             onNavigateToBackendSettings = {

@@ -23,7 +23,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Pink Bollworm",
+    "crop": "Cotton",
+    "chemical_name": "Emamectin Benzoate 5% SG"
   },
   {
     "product_trade_name": "Ulala 50% WG",
@@ -49,7 +52,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Whitefly",
+    "crop": "Cotton",
+    "chemical_name": "Flonicamid 50% WG"
   },
   {
     "product_trade_name": "Chess 50% WG",
@@ -75,7 +81,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Brown Plant Hopper",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Pymetrozine 50% WG"
   },
   {
     "product_trade_name": "Amistar Top",
@@ -101,7 +110,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Rice Blast",
+    "crop": "Rice",
+    "chemical_name": "Azoxystrobin 18.2% + Difenoconazole 11.4% SC"
   },
   {
     "product_trade_name": "Pegasus 50% WP",
@@ -127,7 +139,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Chilli Thrips",
+    "crop": "Chilli",
+    "chemical_name": "Diafenthiuron 50% WP"
   },
   {
     "product_trade_name": "Tracer 45% SC",
@@ -153,7 +168,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Fruit Borer",
+    "crop": "Chilli",
+    "chemical_name": "Spinosad 45% SC"
   },
   {
     "product_trade_name": "Dithane M-45",
@@ -179,7 +197,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Early Blight / Late Blight",
+    "crop": "Tomato",
+    "chemical_name": "Mancozeb 75% WP"
   },
   {
     "product_trade_name": "Coragen 18.5% SC",
@@ -205,7 +226,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Fruit Borer",
+    "crop": "Tomato",
+    "chemical_name": "Chlorantraniliprole 18.5% SC"
   },
   {
     "product_trade_name": "Tilt 25% EC",
@@ -231,7 +255,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Yellow Rust",
+    "crop": "Wheat",
+    "chemical_name": "Propiconazole 25% EC"
   },
   {
     "product_trade_name": "Actara 25% WG",
@@ -257,7 +284,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Aphids",
+    "crop": "Wheat",
+    "chemical_name": "Thiamethoxam 25% WG"
   },
   {
     "product_trade_name": "Delegate 11.7% SC",
@@ -283,7 +313,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Fall Armyworm",
+    "crop": "Maize",
+    "chemical_name": "Spinetoram 11.7% SC"
   },
   {
     "product_trade_name": "Saaf 75% WP",
@@ -309,7 +342,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Tikka Disease",
+    "crop": "Groundnut",
+    "chemical_name": "Carbendazim 12% + Mancozeb 63% WP"
   },
   {
     "product_trade_name": "Fame 39.35% SC",
@@ -335,7 +371,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Semilooper",
+    "crop": "Soybean",
+    "chemical_name": "Flubendiamide 39.35% SC"
   },
   {
     "product_trade_name": "Coragen 18.5% SC",
@@ -361,7 +400,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Pod Borer",
+    "crop": "Red Gram",
+    "chemical_name": "Chlorantraniliprole 18.5% SC"
   },
   {
     "product_trade_name": "Proclaim 5% SG",
@@ -387,7 +429,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Pod Borer",
+    "crop": "Chickpea",
+    "chemical_name": "Emamectin Benzoate 5% SG"
   },
   {
     "product_trade_name": "Rogor 30% EC",
@@ -413,7 +458,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Mustard Aphid",
+    "crop": "Mustard",
+    "chemical_name": "Dimethoate 30% EC"
   },
   {
     "product_trade_name": "Coragen 18.5% SC",
@@ -439,7 +487,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "soil_drench",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Early Shoot Borer",
+    "crop": "Sugarcane",
+    "chemical_name": "Chlorantraniliprole 18.5% SC"
   },
   {
     "product_trade_name": "Bavistin 50% WP",
@@ -465,7 +516,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "sett_treatment",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Red Rot",
+    "crop": "Sugarcane",
+    "chemical_name": "Carbendazim 50% WP"
   },
   {
     "product_trade_name": "Caldan 50% SP",
@@ -491,7 +545,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Yellow Stem Borer",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Cartap Hydrochloride 50% SP"
   },
   {
     "product_trade_name": "Token 20% SG",
@@ -517,7 +574,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Brown Plant Hopper",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Dinotefuran 20% SG"
   },
   {
     "product_trade_name": "Contaf 5% SC",
@@ -543,7 +603,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Sheath Blight",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Hexaconazole 5% SC"
   },
   {
     "product_trade_name": "Folicur 25.9% EC",
@@ -569,7 +632,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Anthracnose / Fruit Rot / Die-Back",
+    "crop": "Chilli",
+    "chemical_name": "Tebuconazole 25.9% m/m EC"
   },
   {
     "product_trade_name": "Nativo 75% WG",
@@ -595,7 +661,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Rice Blast",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Trifloxystrobin 25% + Tebuconazole 50% WG"
   },
   {
     "product_trade_name": "Ridomil Gold",
@@ -621,7 +690,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Late Blight",
+    "crop": "Potato",
+    "chemical_name": "Metalaxyl-M 4% + Mancozeb 64% WP"
   },
   {
     "product_trade_name": "Oberon 22.9% SC",
@@ -647,7 +719,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Yellow Mite / Broad Mite",
+    "crop": "Chilli",
+    "chemical_name": "Spiromesifen 22.9% SC"
   },
   {
     "product_trade_name": "Regent 5% SC",
@@ -673,7 +748,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Yellow Stem Borer",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Fipronil 5% SC"
   },
   {
     "product_trade_name": "Confidor 17.8% SL",
@@ -699,7 +777,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Jassids / Leafhopper",
+    "crop": "Cotton",
+    "chemical_name": "Imidacloprid 17.8% SL"
   },
   {
     "product_trade_name": "Stomp 30% EC",
@@ -725,7 +806,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "soil_application",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Annual Grasses & Broadleaf Weeds",
+    "crop": "Cotton",
+    "chemical_name": "Pendimethalin 30% EC"
   },
   {
     "product_trade_name": "Rifit 50% EC",
@@ -751,7 +835,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "soil_application",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Barnyard Grass & Sedge Weeds",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Pretilachlor 50% EC"
   },
   {
     "product_trade_name": "Atrataf 50% WP",
@@ -777,7 +864,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "soil_application",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Grassy & Broadleaf Weeds",
+    "crop": "Maize",
+    "chemical_name": "Atrazine 50% WP"
   },
   {
     "product_trade_name": "Nominee Gold 10% SC",
@@ -803,7 +893,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Grasses, Sedges & Broadleaf Weeds",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Bispyribac-sodium 10% SC"
   },
   {
     "product_trade_name": "Targa Super 5% EC",
@@ -829,7 +922,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Narrow Leaf Grassy Weeds",
+    "crop": "Soybean",
+    "chemical_name": "Quizalofop-ethyl 5% EC"
   },
   {
     "product_trade_name": "Pursuit 10% SL",
@@ -855,7 +951,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Grasses & Broadleaf Weeds",
+    "crop": "Groundnut / Peanut",
+    "chemical_name": "Imazethapyr 10% SL"
   },
   {
     "product_trade_name": "Sempra 75% WG",
@@ -881,7 +980,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Purple Nutsedge (Cyperus rotundus)",
+    "crop": "Sugarcane",
+    "chemical_name": "Halosulfuron-methyl 75% WG"
   },
   {
     "product_trade_name": "Topik 15% WP",
@@ -907,7 +1009,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Phalaris minor (Canary Grass)",
+    "crop": "Wheat",
+    "chemical_name": "Clodinafop-propargyl 15% WP"
   },
   {
     "product_trade_name": "Kasu-B",
@@ -933,7 +1038,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Bacterial Leaf Blight (BLB)",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Kasugamycin 3% SL"
   },
   {
     "product_trade_name": "Blitox 50% WP",
@@ -959,7 +1067,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Early Blight",
+    "crop": "Tomato",
+    "chemical_name": "Copper Oxychloride 50% WP"
   },
   {
     "product_trade_name": "Folicur 25.9% EC",
@@ -985,7 +1096,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Tikka Leaf Spot / Cercospora Leaf Spot",
+    "crop": "Groundnut",
+    "chemical_name": "Tebuconazole 25.9% m/m EC"
   },
   {
     "product_trade_name": "Ridomil Gold 68% WG",
@@ -1011,7 +1125,10 @@
       "Long-sleeved shirt, trousers and boots"
     ],
     "method_category": "foliar_spray",
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Late Blight / Early Blight",
+    "crop": "Tomato",
+    "chemical_name": "Metalaxyl-M 4% + Mancozeb 64% WG"
   },
   {
     "product_trade_name": "Amistar Top",
@@ -1037,7 +1154,10 @@
       "Protective goggles / eyewear",
       "Long-sleeved shirt, trousers and boots"
     ],
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Early Blight",
+    "crop": "Tomato",
+    "chemical_name": "Azoxystrobin 18.2% + Difenoconazole 11.4% SC"
   },
   {
     "product_trade_name": "Blitox 50% WP + Streptocycline",
@@ -1063,7 +1183,10 @@
       "Protective goggles / eyewear",
       "Long-sleeved shirt, trousers and boots"
     ],
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Bacterial Blight / Angular Leaf Spot",
+    "crop": "Cotton",
+    "chemical_name": "Copper Oxychloride 50% WP + Streptocycline"
   },
   {
     "product_trade_name": "Carboxin 37.5% + Thiram 37.5% DS",
@@ -1087,7 +1210,10 @@
       "Chemical-resistant rubber gloves",
       "Particulate/vapor respirator mask"
     ],
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Bacterial Blight / Seedling Rot / Seed-borne infection",
+    "crop": "Cotton",
+    "chemical_name": "Carboxin 37.5% + Thiram 37.5% DS"
   },
   {
     "product_trade_name": "Bavistin 50% WP",
@@ -1111,7 +1237,10 @@
       "Chemical-resistant rubber gloves",
       "Dust mask"
     ],
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Fusarium Wilt / Root Rot / Seedling Rot",
+    "crop": "Chickpea",
+    "chemical_name": "Carbendazim 50% WP"
   },
   {
     "product_trade_name": "Thiram 75% WP",
@@ -1135,7 +1264,10 @@
       "Chemical-resistant rubber gloves",
       "Dust mask"
     ],
-    "re_entry_interval": "24 hours"
+    "re_entry_interval": "24 hours",
+    "target_pest_or_disease": "Fusarium Wilt / Seedling Rot",
+    "crop": "Chickpea",
+    "chemical_name": "Thiram 75% WP"
   },
   {
     "product_trade_name": "Trichoderma viride 1% WP",
@@ -1158,6 +1290,39 @@
     "ppe_requirements": [
       "Protective gloves"
     ],
-    "re_entry_interval": "0 - 4 hours (immediate once spray deposits dry)"
+    "re_entry_interval": "0 - 4 hours (immediate once spray deposits dry)",
+    "target_pest_or_disease": "Fusarium Wilt / Root Rot",
+    "crop": "Chickpea",
+    "chemical_name": "Trichoderma viride 1% WP (Bio-fungicide)"
+  },
+  {
+    "product_trade_name": "Baan 75% WP",
+    "manufacturer": "Bharat Rasayan Ltd / Dow AgroSciences India",
+    "active_ingredient": "Tricyclazole 75% WP",
+    "cibrc_registration_number": "CIR-15420/2014-Tricyclazole(WP)(335)-22",
+    "formulation_type": "Wettable Powder (WP)",
+    "toxicity_band": "blue_moderately_toxic",
+    "target_crop": "Rice / Paddy",
+    "target_pest": null,
+    "target_disease": "Rice Blast",
+    "target_pest_or_disease": "Rice Blast (Leaf & Neck Blast)",
+    "dosage_per_hectare": "300-400 g/ha",
+    "dosage_per_acre": "120-160 g/acre",
+    "dilution_water_liters": "500 L/ha (approx 200 L/acre as specified on CIBRC label)",
+    "pre_harvest_interval_days": 30,
+    "max_applications_per_season": 2,
+    "application_method": "Foliar spray at boot leaf stage or early appearance of blast lesions",
+    "safety_precautions": "Wear chemical-resistant rubber gloves, particulate mask and protective eyewear. Do not spray against wind direction. Toxic to fish, do not contaminate ponds.",
+    "dosage_per_15l_knapsack": "9.0 g per 15-litre knapsack sprayer (calibrated for verified 200 L water/acre; recommended dilution 0.6 g/L)",
+    "ppe_requirements": [
+      "Chemical-resistant rubber gloves",
+      "Particulate/vapor respirator mask",
+      "Protective goggles / eyewear",
+      "Long-sleeved shirt, trousers and boots"
+    ],
+    "method_category": "foliar_spray",
+    "re_entry_interval": "24 hours",
+    "crop": "Rice / Paddy",
+    "chemical_name": "Tricyclazole 75% WP"
   }
 ]

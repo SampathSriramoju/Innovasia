@@ -482,18 +482,24 @@ export const FarmerMobileSimulator: React.FC<FarmerMobileSimulatorProps> = ({ on
               {/* Mandi Prices */}
               <div className="bg-white rounded-2xl p-3 border border-emerald-100 space-y-2 shadow-sm">
                 <p className="text-xs font-bold text-slate-800">వరంగల్ ఎనుమాముల మార్కెట్ (APMC):</p>
-                {mandiData.map((m, idx) => (
-                  <div key={idx} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-none">
-                    <div>
-                      <span className="font-bold text-slate-800">{m.commodity}</span>
-                      <span className="text-[10px] text-slate-500 block">MSP: ₹{m.msp_price_inr}/క్విం</span>
+                {mandiData.map((m, idx) => {
+                  const modalPrice = m.modal_price_inr ?? m.modal_price ?? 0;
+                  const mspPrice = m.msp_price_inr ?? m.msp_price;
+                  return (
+                    <div key={idx} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-none">
+                      <div>
+                        <span className="font-bold text-slate-800">{m.commodity}</span>
+                        {mspPrice && (
+                          <span className="text-[10px] text-slate-500 block">MSP: ₹{mspPrice}/క్విం</span>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <span className="font-extrabold text-emerald-700">₹{modalPrice}</span>
+                        <span className="text-[9px] text-emerald-600 block font-semibold">మోడల్ ధర</span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="font-extrabold text-emerald-700">₹{m.modal_price_inr}</span>
-                      <span className="text-[9px] text-emerald-600 block font-semibold">మోడల్ ధర</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

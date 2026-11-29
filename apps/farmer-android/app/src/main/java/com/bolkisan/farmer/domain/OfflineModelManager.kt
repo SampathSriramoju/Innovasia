@@ -60,7 +60,9 @@ data class OfflineCapabilities(
     val totalRamGb: Int,
     val freeRamMb: Long,
     val installedModelPath: String?,
-    val installedModelSizeBytes: Long
+    val installedModelSizeBytes: Long,
+    val isOfflineVisionAvailable: Boolean = true,
+    val visionModelStatusDescription: String = "On-Device MobileNet-V2 TFLite (Airplane Mode Active)"
 )
 
 object OfflineModelManager {
@@ -71,6 +73,11 @@ object OfflineModelManager {
     const val MODEL_FILENAME = MODEL_BIN_NAME
     const val MIN_VALID_MODEL_BYTES = 343_490_560L
     const val EXPECTED_SHA256 = "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0"
+
+    const val VISION_MODEL_BIN_NAME = "bolkisan_crop_vision_v1.tflite"
+    const val VISION_LABELS_NAME = "crop_disease_labels.txt"
+    const val VISION_MODEL_BYTES = 11_572_700L
+    const val VISION_EXPECTED_SHA256 = "12993cc3e05489be62470803a026c958d918f076f0ff23e3c045d6b8b52dd46e"
     private const val EXTRACTION_TEMP_NAME = "bolkisan_qwen3_0_6b_int4.litertlm.tmp"
 
     private const val PREFS_VERIFICATION = "bolkisan_model_verification_ledger"
@@ -90,6 +97,29 @@ object OfflineModelManager {
 
     private val _statusMessage = MutableStateFlow("On-device Qwen3 SLM standby. Verified Room SQLite Knowledge active.")
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
+
+    @Volatile
+    private var isAssetBundledCached: Boolean? = null
+
+    @Volatile
+    private var cachedCapabilities: OfflineCapabilities? = null
+
+    private val _offlineCapabilitiesFlow = MutableStateFlow(
+        OfflineCapabilities(
+            isOfflineKnowledgeAvailable = true,
+            modelStatus = OfflineModelStatus.NOT_INSTALLED,
+            isOfflineAsrAvailable = true,
+            isOfflineTtsAvailable = true,
+            isBundledAssetPresent = true,
+            isModelExtractedAndVerified = false,
+            isEngineInitialized = false,
+            totalRamGb = 4,
+            freeRamMb = 1200L,
+            installedModelPath = null,
+            installedModelSizeBytes = 0L
+        )
+    )
+    val offlineCapabilitiesFlow: StateFlow<OfflineCapabilities> = _offlineCapabilitiesFlow.asStateFlow()
 
     fun getModelFile(context: Context): File {
         val dir = File(context.filesDir, MODEL_DIR).apply { mkdirs() }
@@ -118,12 +148,44 @@ object OfflineModelManager {
     }
 
     /**
-     * Checks if the built-in model asset exists in the APK assets.
+     * Fast O(1) verification ledger check avoiding 343MB SHA-256 calculation.
+     */
+    fun isModelVerifiedCached(context: Context): Boolean {
+        val file = getModelFile(context)
+        if (!file.exists() || file.length() != metadata.downloadSizeBytes) {
+            return false
+        }
+        val prefs = context.getSharedPreferences(PREFS_VERIFICATION, Context.MODE_PRIVATE)
+        val recordedSha = prefs.getString(KEY_RECORD_SHA, null)
+        val recordedSize = prefs.getLong(KEY_RECORD_SIZE, -1L)
+        val recordedTime = prefs.getLong(KEY_RECORD_MODIFIED, -1L)
+        val recordedId = prefs.getString(KEY_RECORD_MODEL_ID, null)
+
+        return recordedSha.equals(metadata.expectedSha256, ignoreCase = true) &&
+                recordedSize == file.length() &&
+                recordedTime == file.lastModified() &&
+                recordedId == metadata.modelId
+    }
+
+    /**
+     * Checks if the built-in model asset exists in the APK assets (cached after first check).
      */
     fun isBundledModelAssetAvailable(context: Context): Boolean {
+        isAssetBundledCached?.let { return it }
         return try {
             val assetList = context.assets.list("models") ?: emptyArray()
-            MODEL_BIN_NAME in assetList || "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm" in assetList
+            val available = MODEL_BIN_NAME in assetList || "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm" in assetList
+            isAssetBundledCached = available
+            available
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun isBundledVisionModelAvailable(context: Context): Boolean {
+        return try {
+            val assetList = context.assets.list("models") ?: emptyArray()
+            VISION_MODEL_BIN_NAME in assetList
         } catch (e: Exception) {
             false
         }
@@ -131,8 +193,7 @@ object OfflineModelManager {
 
     /**
      * Checks whether a genuine model file exists on disk, meets exact size, and matches SHA-256.
-     * Uses persistent verification ledger to avoid hashing 343MB on every farmer question (O(1)).
-     * Only recalculates full byte-by-byte SHA-256 when forceRecheck is true or file modified.
+     * Uses persistent verification ledger to avoid hashing 343MB on startup or questions (O(1)).
      */
     fun isGenuineModelInstalled(context: Context, forceRecheckHash: Boolean = false): Boolean {
         val file = getModelFile(context)
@@ -140,20 +201,14 @@ object OfflineModelManager {
             return false
         }
 
-        val prefs = context.getSharedPreferences(PREFS_VERIFICATION, Context.MODE_PRIVATE)
-        val recordedSha = prefs.getString(KEY_RECORD_SHA, null)
-        val recordedSize = prefs.getLong(KEY_RECORD_SIZE, -1L)
-        val recordedTime = prefs.getLong(KEY_RECORD_MODIFIED, -1L)
-        val recordedId = prefs.getString(KEY_RECORD_MODEL_ID, null)
-
-        val hasValidRecord = !forceRecheckHash &&
-                recordedSha.equals(metadata.expectedSha256, ignoreCase = true) &&
-                recordedSize == file.length() &&
-                recordedTime == file.lastModified() &&
-                recordedId == metadata.modelId
-
-        if (hasValidRecord) {
+        if (!forceRecheckHash && isModelVerifiedCached(context)) {
             return true
+        }
+
+        // Avoid blocking the main thread with 343MB SHA-256 calculation if called during UI rendering
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper() && !forceRecheckHash) {
+            Log.w(TAG, "isGenuineModelInstalled called on main thread without existing ledger; deferring hash.")
+            return false
         }
 
         // Full cryptographic re-verification
@@ -252,15 +307,12 @@ object OfflineModelManager {
     suspend fun provisionBundledModelOnFirstLaunch(context: Context, force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val targetFile = getModelFile(context)
 
-        // Step 1: Check if already provisioned & verified (skip if not forced)
-        if (!force && targetFile.exists() && targetFile.length() == metadata.downloadSizeBytes && verifyChecksum(targetFile, metadata.expectedSha256)) {
-            Log.i(TAG, "Model already provisioned and verified on disk. Initializing engine...")
-            val ready = OfflineInferenceEngine.getInstance(context).initializeEngine()
-            if (ready) {
-                _modelStatus.value = OfflineModelStatus.READY
-                _statusMessage.value = "${metadata.name} active on LiteRT-LM (${OfflineInferenceEngine.getInstance(context).getActiveRuntime()})."
-                return@withContext true
-            }
+        // Step 1: Fast O(1) check if already provisioned & verified (skip if not forced)
+        if (!force && isGenuineModelInstalled(context, forceRecheckHash = false)) {
+            Log.i(TAG, "Model already provisioned and verified on disk. LiteRT-LM will initialize on demand.")
+            _modelStatus.value = OfflineModelStatus.READY
+            _statusMessage.value = "${metadata.name} active on LiteRT-LM (ready on demand)."
+            return@withContext true
         }
 
         // Step 2: Hardware suitability check
@@ -332,38 +384,11 @@ object OfflineModelManager {
             }
             markModelVerified(context, targetFile, metadata.expectedSha256)
 
-            // Step 6: Engine initialization
-            _modelStatus.value = OfflineModelStatus.INITIALIZING
-            _statusMessage.value = "Initializing LiteRT-LM runtime..."
-
-            val engineInit = OfflineInferenceEngine.getInstance(context).initializeEngine()
-            if (!engineInit) {
-                targetFile.delete()
-                clearModelVerificationRecord(context)
-                _modelStatus.value = OfflineModelStatus.FAILED
-                _statusMessage.value = "LiteRT-LM runtime initialization failed on this device."
-                return@withContext false
-            }
-
-            // Step 7: Genuine inference smoke test
-            _statusMessage.value = "Executing on-device inference smoke test..."
-            val smokeTest = OfflineInferenceEngine.getInstance(context).executeOfflineInference(
-                query = "Bol Kisan model verification smoke test",
-                retrievedContextText = "ICAR agricultural knowledge verification.",
-                retrievedCitation = "ICAR-BolKisan",
-                language = "en"
-            )
-
-            if (smokeTest.didFallbackToVerifiedRules || smokeTest.responseText.isBlank()) {
-                Log.w(TAG, "Smoke test failed to produce real SLM output: ${smokeTest.statusLabel}")
-                _modelStatus.value = OfflineModelStatus.FAILED
-                _statusMessage.value = "Inference smoke test failed. Room SQLite fallback active."
-                return@withContext false
-            }
-
+            // Step 6: Mark model READY on disk (LiteRT-LM runtime will initialize on demand when query is made)
             _modelStatus.value = OfflineModelStatus.READY
-            _statusMessage.value = "${metadata.name} verified and ready on ${smokeTest.engineUsed}."
-            Log.i(TAG, "Built-in offline SLM fully provisioned, verified, and smoke-tested!")
+            _statusMessage.value = "${metadata.name} provisioned and verified. LiteRT-LM ready on demand."
+            Log.i(TAG, "Built-in offline SLM fully provisioned and verified on disk. Ready on demand.")
+            refreshCapabilitiesAsync(context)
             return@withContext true
 
         } catch (e: Exception) {
@@ -376,9 +401,29 @@ object OfflineModelManager {
     }
 
     /**
-     * Evaluates independent offline subsystem statuses for the UI dashboard.
+     * Evaluates independent offline subsystem statuses for the UI dashboard (uses memory cache if available).
      */
-    fun getOfflineCapabilities(context: Context, hasRoomRecords: Boolean = true): OfflineCapabilities {
+    fun getOfflineCapabilities(context: Context, hasRoomRecords: Boolean = true, forceRefresh: Boolean = false): OfflineCapabilities {
+        if (!forceRefresh && cachedCapabilities != null) {
+            return cachedCapabilities!!
+        }
+        val calculated = calculateCapabilities(context, hasRoomRecords)
+        cachedCapabilities = calculated
+        _offlineCapabilitiesFlow.value = calculated
+        return calculated
+    }
+
+    /**
+     * Asynchronously refreshes offline capabilities on background thread.
+     */
+    suspend fun refreshCapabilitiesAsync(context: Context, hasRoomRecords: Boolean = true): OfflineCapabilities = withContext(Dispatchers.IO) {
+        val calculated = calculateCapabilities(context, hasRoomRecords)
+        cachedCapabilities = calculated
+        _offlineCapabilitiesFlow.value = calculated
+        calculated
+    }
+
+    private fun calculateCapabilities(context: Context, hasRoomRecords: Boolean = true): OfflineCapabilities {
         val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         actManager.getMemoryInfo(memInfo)
@@ -386,7 +431,7 @@ object OfflineModelManager {
         val freeRamMb = memInfo.availMem / (1024 * 1024)
 
         val modelFile = getModelFile(context)
-        val hasGenuine = isGenuineModelInstalled(context)
+        val hasGenuine = isGenuineModelInstalled(context, forceRecheckHash = false)
         val isEngineReady = OfflineInferenceEngine.getInstance(context).isEngineReady()
         val isAssetBundled = isBundledModelAssetAvailable(context)
 

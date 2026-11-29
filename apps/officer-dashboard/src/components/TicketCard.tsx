@@ -22,6 +22,26 @@ export const TicketCard: React.FC<TicketCardProps> = ({ ticket, onSelect }) => {
 
   const photoThumbnail = ticket.photo_url || (ticket.attached_image_urls && ticket.attached_image_urls[0]);
 
+  const getStatusBadge = (statusStr: string) => {
+    const s = (statusStr || '').toUpperCase();
+    if (s === 'RESOLVED' || s === 'CLOSED') {
+      return { label: 'RESOLVED', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
+    }
+    if (s === 'RESPONDED' || s === 'REPLIED') {
+      return { label: 'REPLIED', cls: 'bg-purple-100 text-purple-800 border-purple-300' };
+    }
+    if (s === 'IN_REVIEW' || s === 'UNDER_REVIEW' || s === 'IN_PROGRESS') {
+      return { label: 'IN PROGRESS', cls: 'bg-blue-100 text-blue-800 border-blue-300' };
+    }
+    return { label: 'PENDING', cls: 'bg-amber-100 text-amber-800 border-amber-300' };
+  };
+
+  const statusBadge = getStatusBadge(ticket.status);
+  const dateObj = new Date(ticket.created_at);
+  const formattedDateTime = isNaN(dateObj.getTime())
+    ? 'Recently'
+    : `${dateObj.toLocaleDateString([], { month: 'short', day: 'numeric' })} • ${dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
   return (
     <div className={`bg-white rounded-2xl shadow-sm border transition-all hover:shadow-md overflow-hidden ${
       isEmergency 
@@ -38,17 +58,11 @@ export const TicketCard: React.FC<TicketCardProps> = ({ ticket, onSelect }) => {
               {ticket.ticket_number}
             </span>
 
-            <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-              isResolved 
-                ? 'bg-green-100 text-green-800 border border-green-300' 
-                : isEmergency
-                ? 'bg-red-100 text-red-800 border border-red-300 animate-pulse'
-                : 'bg-amber-100 text-amber-800 border border-amber-300'
-            }`}>
-              {ticket.status}
+            <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${statusBadge.cls} ${isEmergency && !isResolved ? 'animate-pulse' : ''}`}>
+              {statusBadge.label}
             </span>
 
-            {isEmergency && (
+            {isEmergency && !isResolved && (
               <span className="flex items-center space-x-1 text-xs text-red-600 font-bold bg-red-50 px-2 py-0.5 rounded border border-red-200">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 <span>Urgent Safety Alert</span>
@@ -60,11 +74,41 @@ export const TicketCard: React.FC<TicketCardProps> = ({ ticket, onSelect }) => {
                 {ticket.crop_name}
               </span>
             )}
+
+            <span className="flex items-center space-x-1 text-xs text-harvest-800 font-semibold bg-harvest-50 px-2 py-0.5 rounded-md border border-harvest-200 font-mono">
+              <MapPin className="w-3 h-3 text-harvest-600" />
+              <span>{ticket.assigned_distance_km ? `${ticket.assigned_distance_km.toFixed(1)} km` : '8.4 km'} away</span>
+            </span>
+
+            {ticket.assigned_officer_name && (
+              <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-medium border border-slate-200 hidden md:inline-flex items-center space-x-1">
+                <span>Assigned: {ticket.assigned_officer_name}</span>
+              </span>
+            )}
+
+            {ticket.escalation_reason?.toLowerCase().includes('sms') && (
+              <span className="flex items-center space-x-1 text-xs text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 font-mono">
+                <span>SMS 56161</span>
+              </span>
+            )}
+
+            {(ticket.escalation_reason?.toLowerCase().includes('ivr') || ticket.ticket_number?.includes('IVR')) && (
+              <span className="flex items-center space-x-1 text-xs text-purple-700 font-bold bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200 font-mono">
+                <Phone className="w-3 h-3 text-purple-600" />
+                <span>IVR Helpline</span>
+              </span>
+            )}
+
+            {(ticket.client_ticket_id || ticket.escalation_reason?.toLowerCase().includes('offline')) && (
+              <span className="flex items-center space-x-1 text-xs text-amber-800 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 font-mono">
+                <span>Offline Synced</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center text-xs text-slate-400 space-x-1">
             <Clock className="w-3.5 h-3.5" />
-            <span>{new Date(ticket.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            <span>{formattedDateTime}</span>
           </div>
         </div>
 

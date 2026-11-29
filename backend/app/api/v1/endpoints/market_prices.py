@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.services.mandi_price_service import mandi_price_service
 from app.services.mandi_scheduler import mandi_scheduler
+from app.integrations.mandi import mandi_service, NearbyMandiPricesResponse
 
 router = APIRouter()
 
@@ -35,6 +36,9 @@ class MandiRecordItem(BaseModel):
     arrival_quantity_tonnes: float = 0.0
     source_portal: str
     last_synced_at: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    distance_km: Optional[float] = None
 
 
 class MarketPricesResponse(BaseModel):
@@ -89,6 +93,8 @@ async def get_market_prices(
     market: Optional[str] = Query(None, description="Filter by APMC market name"),
     commodity: Optional[str] = Query(None, description="Filter by commodity (e.g. Cotton, Paddy, Chilli)"),
     variety: Optional[str] = Query(None, description="Filter by crop variety"),
+    latitude: Optional[float] = Query(None, ge=-90.0, le=90.0, description="Optional farmer latitude"),
+    longitude: Optional[float] = Query(None, ge=-180.0, le=180.0, description="Optional farmer longitude"),
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     limit: int = Query(50, ge=1, le=200, description="Items per page"),
     db: Session = Depends(get_db)
@@ -104,6 +110,8 @@ async def get_market_prices(
             market=market,
             commodity=commodity,
             variety=variety,
+            user_latitude=latitude,
+            user_longitude=longitude,
             page=page,
             limit=limit,
             db=db
@@ -113,6 +121,21 @@ async def get_market_prices(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to query market prices: {str(exc)}"
         )
+
+
+@router.get(
+    "/coordinates",
+    summary="Get Official APMC Mandi GPS Coordinates Directory"
+)
+async def get_mandi_coordinates():
+    """
+    Returns authentic coordinates and geographical profiles for all monitored APMC mandis.
+    """
+    from app.integrations.mandi_coordinates import MANDI_COORDINATES
+    return {
+        "total_mandis": len(MANDI_COORDINATES),
+        "mandis": MANDI_COORDINATES
+    }
 
 
 @router.get(
@@ -141,6 +164,16 @@ async def get_sync_status(db: Session = Depends(get_db)):
     "/sync",
     response_model=SyncTriggerResponse,
     summary="Trigger Manual / Admin Mandi Price Synchronization"
+)
+@router.post(
+    "/refresh",
+    response_model=SyncTriggerResponse,
+    summary="Refresh AGMARKNET Mandi Price Cache (Alias)"
+)
+@router.get(
+    "/refresh",
+    response_model=SyncTriggerResponse,
+    summary="Refresh AGMARKNET Mandi Price Cache (GET Alias)"
 )
 async def trigger_manual_sync(
     payload: Optional[SyncTriggerRequest] = None,
@@ -180,3 +213,58 @@ async def trigger_manual_sync(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Manual sync failed: {str(exc)}"
         )
+
+
+@router.get(
+    "/nearby",
+    response_model=NearbyMandiPricesResponse,
+    summary="Get Nearby Mandi Market Prices by GPS Location (Direct Endpoint)"
+)
+async def get_direct_nearby_market_prices(
+    latitude: float = Query(..., ge=-90.0, le=90.0, description="Farmer latitude coordinate"),
+    longitude: float = Query(..., ge=-180.0, le=180.0, description="Farmer longitude coordinate"),
+    radius_km: float = Query(150.0, ge=0.01, le=2000.0, description="Search radius in km (default 150km)"),
+    commodity: Optional[str] = Query(None, description="Crop filter"),
+    sort_by: Optional[str] = Query("distance", description="Sort order: 'distance', 'price_desc', or 'price_asc'"),
+    limit: int = Query(50, ge=1, le=200, description="Maximum number of records to return"),
+    db: Session = Depends(get_db)
+):
+    """
+    Finds real APMC Mandis within radius_km of farmer GPS coordinates:
+    - Calculates exact Haversine distance in km
+    - If no mandis found in initial radius, automatically expands radius
+    - Returns mandi name, distance in km, crop, variety, min/max/modal prices, arrival date, and MSP comparison
+    - Supports sorting by nearest distance, highest modal price, or lowest modal price
+    """
+    try:
+        from app.database.models import MandiPriceRecord
+        from app.services.mandi_location_service import mandi_location_service
+
+        db_count = db.query(MandiPriceRecord).count()
+        if db_count > 0:
+            res = mandi_location_service.get_nearby_mandis(
+                latitude=latitude,
+                longitude=longitude,
+                radius_km=radius_km,
+                commodity=commodity,
+                sort_by=sort_by or "distance",
+                limit=limit,
+                db=db
+            )
+            if res["total"] > 0:
+                return NearbyMandiPricesResponse(**res)
+
+        return await mandi_service.get_nearby_mandi_prices(
+            latitude=latitude,
+            longitude=longitude,
+            radius_km=radius_km,
+            commodity=commodity,
+            sort_by=sort_by or "distance",
+            limit=limit
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Unable to find nearby mandi prices: {str(e)}"
+        )
+

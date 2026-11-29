@@ -20,7 +20,8 @@ class SendDTMFRequest(BaseModel):
 
 class VoiceInputRequest(BaseModel):
     call_id: str = Field(..., description="Active IVR Call Session ID")
-    speech_transcript: str = Field(..., min_length=1, description="Farmer spoken audio transcript from ASR/STT")
+    speech_transcript: Optional[str] = Field(None, description="Farmer spoken audio transcript from ASR/STT")
+    speech_text: Optional[str] = Field(None, description="Alternative field for farmer spoken audio transcript")
     language: Optional[str] = Field(None, description="Optional language override ('te', 'hi', 'en')")
 
 
@@ -103,9 +104,15 @@ async def process_voice_query(payload: VoiceInputRequest):
     5. Returns spoken response text, TTS streaming audio URL, and simulation metadata.
     """
     try:
+        transcript = payload.speech_transcript or payload.speech_text
+        if not transcript or not transcript.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Either 'speech_transcript' or 'speech_text' must be provided."
+            )
         result = await ivr_service.process_voice_input(
             call_id=payload.call_id,
-            speech_transcript=payload.speech_transcript,
+            speech_transcript=transcript.strip(),
             language=payload.language
         )
         return result
@@ -199,6 +206,12 @@ async def get_ivr_status():
     Returns IVR gateway operational status, call volume telemetry, active call IDs,
     supported DTMF menu mapping, and simulation metadata.
     """
+    return ivr_service.get_status()
+
+
+@router.get("/gateway/status", summary="IVR Gateway Health, Telemetry, and Active Calls (Alias)")
+async def get_ivr_gateway_status():
+    """Alias for /status endpoint."""
     return ivr_service.get_status()
 
 

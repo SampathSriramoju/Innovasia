@@ -1,9 +1,17 @@
 package com.bolkisan.farmer.data.local.entities
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "offline_knowledge")
+@Entity(
+    tableName = "offline_knowledge",
+    indices = [
+        Index(value = ["crop", "language"]),
+        Index(value = ["category", "language"]),
+        Index(value = ["language"])
+    ]
+)
 data class OfflineKnowledgeEntity(
     @PrimaryKey
     val id: String,
@@ -17,7 +25,13 @@ data class OfflineKnowledgeEntity(
     val lastVerifiedDate: String
 )
 
-@Entity(tableName = "pending_sync_tickets")
+@Entity(
+    tableName = "pending_sync_tickets",
+    indices = [
+        Index(value = ["isSynced"]),
+        Index(value = ["timestamp"])
+    ]
+)
 data class PendingSyncTicketEntity(
     @PrimaryKey
     val localId: String,
@@ -31,5 +45,11 @@ data class PendingSyncTicketEntity(
     val conversationContext: String? = null,
     val language: String = "te",
     val syncStatus: String = if (isSynced) "SENT_TO_OFFICER" else "PENDING_SYNC",
-    val backendTicketNumber: String? = null
+    val backendTicketNumber: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val accuracy: Float? = null,
+    val village: String? = null,
+    val district: String? = null,
+    val state: String? = null
 )

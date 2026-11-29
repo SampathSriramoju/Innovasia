@@ -240,12 +240,12 @@ class CropVisionEngine:
                 "id": "rice_blast",
                 "name": "Rice Blast (Leaf & Neck Blast)",
                 "type": "Fungal",
-                "pathogen": "Magnaporthe oryzae",
-                "symptoms": "Spindle-shaped / diamond-shaped lesions with dark brown margins and greyish-white centers on leaves. Blackening and breaking of panicle neck node.",
-                "distinguishing": "Spindle shape with grey centers distinguishes from brown spot; lack of bacterial ooze separates from BLB.",
+                "pathogen": "Magnaporthe oryzae / Pyricularia oryzae",
+                "symptoms": "Spindle-shaped / diamond-shaped lesions with dark brown margins and ash-grey centers on leaves. Blackening and breaking of panicle neck node, producing empty chaffy panicles.",
+                "distinguishing": "Spindle-shaped diamond lesions with ash-grey centers distinguish from brown spot; lack of bacterial ooze separates from BLB; neck node blackening.",
                 "standing_crop_remedies": [
-                    "Foliar spray of Pseudomonas fluorescens @ 5g/L or Bacillus subtilis @ 5g/L at boot leaf stage or early lesion appearance.",
-                    "Foliar spray of Tricyclazole 75% WP @ 0.6 g/L or Kasugamycin 3% SL @ 2 ml/L on standing crop canopy."
+                    "Foliar spray of Tricyclazole 75% WP @ 0.6 g/L (Baan / Beam @ 120-160 g/acre) or Kasugamycin 3% SL @ 2 ml/L (Kasu-B @ 400 ml/acre) or Azoxystrobin 18.2% + Difenoconazole 11.4% SC @ 1 ml/L on standing crop canopy.",
+                    "Foliar spray of Pseudomonas fluorescens @ 5g/L or Bacillus subtilis @ 5g/L at boot leaf stage or early lesion appearance."
                 ],
                 "cultural_sanitation": [
                     "Avoid excessive split doses of Nitrogen; apply N in 3 splits (basal, tillering, panicle initiation).",
@@ -267,18 +267,18 @@ class CropVisionEngine:
                     "Foliar spray of Pseudomonas fluorescens @ 5g/L or Bacillus subtilis @ 5g/L at boot leaf stage."
                 ],
                 "cibrc_target": "Rice Blast",
-                "citation": "ICAR-NRRI Cuttack & PJTSAU Rice Advisory Bulletin 2025"
+                "citation": "ICAR-NRRI Cuttack & ICAR-IIRR Hyderabad Rice Advisory Bulletin 2025"
             },
             {
                 "id": "sheath_blight",
                 "name": "Sheath Blight",
                 "type": "Fungal",
                 "pathogen": "Rhizoctonia solani",
-                "symptoms": "Oval or elliptical greenish-grey water-soaked spots on leaf sheaths near waterline with irregular snake-skin pattern bordered by dark brown bands.",
-                "distinguishing": "Snake-skin lesion pattern starting near waterline spreading upward.",
+                "symptoms": "Oval or elliptical greenish-grey water-soaked spots on leaf sheaths near waterline with irregular serpent-like / snake-skin pattern bordered by dark brown bands.",
+                "distinguishing": "Serpent-like / snake-skin lesion pattern starting near waterline spreading upward to flag leaf.",
                 "standing_crop_remedies": [
-                    "Foliar application of Trichoderma viride @ 5g/L directed towards lower leaf sheaths and stem base.",
-                    "Foliar spray of Hexaconazole 5% SC @ 2 ml/L or Validamycin 3% L @ 2.5 ml/L on lower canopy."
+                    "Foliar spray of Hexaconazole 5% SC @ 2 ml/L (Contaf @ 400 ml/acre) or Validamycin 3% L @ 2.5 ml/L or Thifluzamide 24% SC @ 0.75 ml/L on lower canopy and leaf sheaths.",
+                    "Foliar application of Trichoderma viride @ 5g/L directed towards lower leaf sheaths and stem base."
                 ],
                 "cultural_sanitation": [
                     "Provide 30 cm alleyways every 2-3 meters in transplanted paddy fields to improve airflow.",
@@ -299,15 +299,15 @@ class CropVisionEngine:
                     "Foliar application of Trichoderma viride @ 5g/L directed on lower leaf sheaths."
                 ],
                 "cibrc_target": "Sheath Blight",
-                "citation": "ICAR-NRRI Cuttack & PJTSAU Sheath Blight Management Bulletin"
+                "citation": "ICAR-NRRI Cuttack & ICAR-IIRR Hyderabad Sheath Blight Management Bulletin 2025"
             },
             {
                 "id": "bacterial_leaf_blight",
                 "name": "Bacterial Leaf Blight (BLB)",
                 "type": "Bacterial",
                 "pathogen": "Xanthomonas oryzae pv. oryzae",
-                "symptoms": "Water-soaked streaks starting at leaf tips and margins, expanding into wavy yellowish-white lesions that turn greyish-white with bacterial ooze in early morning.",
-                "distinguishing": "Wavy margins from leaf tip downward with milky bacterial ooze droplets in morning dew.",
+                "symptoms": "Water-soaked streaks starting at leaf tips and wavy margins downward, expanding into wavy yellowish-white lesions that turn greyish-white with milky bacterial exudate in early morning dew.",
+                "distinguishing": "Wavy lesions starting from leaf tip downward with milky bacterial exudate droplets in morning dew.",
                 "standing_crop_remedies": [
                     "Foliar spray of fresh cow dung extract supernatant (20%) or Pseudomonas fluorescens @ 5g/L on foliage.",
                     "Foliar spray of Copper Oxychloride 50% WP @ 2.5g/L + Streptocycline @ 0.1g/L (1g in 10L water)."
@@ -318,7 +318,7 @@ class CropVisionEngine:
                 ],
                 "preventive_measures": [
                     "Grow BLB-resistant varieties (e.g. Improved Samba Mahsuri - RP Bio-226).",
-                    "Hot water seed treatment at 52-54°C for 10 minutes or soaking seed in Streptocycline (0.1g/L) for 8 hours prior to nursery sowing next season."
+                    "Hot water seed treatment at 52-54°C for 10 minutes or soaking seed in Streptocycline solution (0.1g/L) for 8 hours prior to nursery sowing next season."
                 ],
                 "pre_sowing": [
                     "Hot water seed treatment at 52-54°C for 10 minutes or soaking seed in Streptocycline solution (0.1g/L) for 8 hours prior to nursery sowing next season."
@@ -331,22 +331,23 @@ class CropVisionEngine:
                     "Foliar spray of fresh cow dung extract supernatant (20%) or Pseudomonas fluorescens @ 5g/L."
                 ],
                 "cibrc_target": "Bacterial Leaf Blight",
-                "citation": "ICAR-IIRR Hyderabad & PJTSAU Rice Advisory 2025"
+                "citation": "ICAR-IIRR Hyderabad & ICAR-NRRI Cuttack Rice BLB Management Protocol 2025"
             },
             {
                 "id": "bph_hopper_burn",
                 "name": "Brown Plant Hopper (BPH) / Hopper Burn",
                 "type": "Pest Damage",
                 "pathogen": "Nilaparvata lugens",
-                "symptoms": "Circular patches of drying, yellowing plants that turn brown and collapse (hopper burn) starting in circular pockets of dense field areas.",
-                "distinguishing": "Circular lodging patches with numerous brown hopping insects at stem base.",
+                "symptoms": "Circular patches of drying, yellowing plants that turn brown and collapse (hopper burn) starting in circular pockets of dense field areas; both nymphs and adults suck sap at stem base.",
+                "distinguishing": "Hopper burn circular collapse of plants with large aggregations of brown hopping insects at stem base.",
                 "standing_crop_remedies": [
-                    "Foliar spray of Neem oil 1500 ppm @ 5 ml/L directed towards stem base where hoppers congregate.",
-                    "Foliar spray of Triflumezopyrim 10% SC @ 0.5 ml/L or Pymetrozine 50% WG @ 0.6 g/L."
+                    "Drain field water for 3-4 days (alternate wetting and drying) to suppress nymphal hatching and hopper multiplication.",
+                    "Foliar spray directed strictly towards base of plants of Triflumezopyrim 10% SC @ 0.5 ml/L or Pymetrozine 50% WG @ 0.6 g/L (Chess @ 120 g/acre) or Dinotefuran 20% SG @ 0.4 g/L (Token @ 80-100 g/acre).",
+                    "Foliar spray of Neem oil 1500 ppm @ 5 ml/L directed towards stem base."
                 ],
                 "cultural_sanitation": [
-                    "Drain water from field for 3-4 days to expose hopper nymphs at stem base to sunlight.",
-                    "Form alleyways (30 cm every 2 meters) to break humid microclimate."
+                    "Form alleyways (30 cm paths every 2 to 3 meters) during transplanting for aeration and easy spraying at plant bases.",
+                    "Avoid broad-spectrum synthetic pyrethroid insecticides which eliminate natural predatory wolf spiders (Lycosa pseudoannulata) and induce BPH resurgence."
                 ],
                 "preventive_measures": [
                     "Avoid excessive use of synthetic pyrethroids which induce BPH resurgence.",
@@ -364,7 +365,7 @@ class CropVisionEngine:
                     "Foliar spray of Neem oil 1500 ppm @ 5 ml/L directed at stem base."
                 ],
                 "cibrc_target": "Brown Plant Hopper",
-                "citation": "ICAR-IIRR Hyderabad BPH Management Protocol"
+                "citation": "ICAR-IIRR Hyderabad BPH Management Protocol 2025"
             }
         ],
         "Cotton": [
@@ -373,8 +374,8 @@ class CropVisionEngine:
                 "name": "Bacterial Blight / Angular Leaf Spot",
                 "type": "Bacterial",
                 "pathogen": "Xanthomonas citri pv. malvacearum",
-                "symptoms": "Angular water-soaked spots bounded by veins on leaves turning dark brown to black. Progresses along veins to black arm on stems and oily sunken spots on bolls.",
-                "distinguishing": "Strict angular geometry bounded by leaf veinlets; blackarm on branches.",
+                "symptoms": "Angular water-soaked spots bounded by veins on leaves turning dark brown to black. Progresses along veins to black arm on stems and oily sunken spots on young bolls.",
+                "distinguishing": "Strict angular geometry bounded by leaf veinlets; blackarm on branches and stems; absence of concentric rings.",
                 "standing_crop_remedies": [
                     "Foliar spray of Copper Oxychloride 50% WP @ 2.5-3.0 g/L mixed with Streptocycline @ 0.1 g/L (1g in 10L water) on standing crop foliage.",
                     "Foliar spray of Bacillus subtilis @ 5g/L during early vegetative to squaring stage."
@@ -400,6 +401,39 @@ class CropVisionEngine:
                 ],
                 "cibrc_target": "Bacterial Blight",
                 "citation": "ICAR-CICR Nagpur & PJTSAU Cotton Pathology Advisory 2025"
+            },
+            {
+                "id": "cotton_sucking_pests",
+                "name": "Sucking Pests Complex (Leafhoppers / Aphids / Thrips / Whiteflies)",
+                "type": "Pest Damage",
+                "pathogen": "Amrasca biguttula biguttula, Aphis gossypii, Thrips tabaci, Bemisia tabaci",
+                "symptoms": "Marginal yellowing, downward or upward curling, bronzing, hopper burn, crinkled leaves; tiny hopping nymphs and whiteflies on leaf undersides.",
+                "distinguishing": "Bronzing, curling, hopper burn, and sap-sucking nymphs on underside of leaves; absence of fungal necrotic rings or bacterial water-soaked lesions.",
+                "standing_crop_remedies": [
+                    "Foliar spray of 5% Neem Seed Kernel Extract (NSKE) or Neem oil 1500 ppm @ 5 ml/L on leaf undersides at first appearance of nymphs.",
+                    "Foliar spray of Flonicamid 50% WG @ 0.4 g/L (Ulala @ 60-80 g/acre) or Diafenthiuron 50% WP @ 1.2 g/L (Pegasus @ 240 g/acre) or Imidacloprid 17.8% SL @ 0.25 ml/L (Confidor @ 50 ml/acre) when ETL (1-2 jassids or 5-10 whiteflies/leaf) is crossed."
+                ],
+                "cultural_sanitation": [
+                    "Install yellow sticky traps for whiteflies and aphids, and blue sticky traps for thrips @ 10-15 traps/acre.",
+                    "Erect 3-4 border rows of tall sorghum, maize, or bajra as barrier crop to intercept whiteflies.",
+                    "Avoid excessive chemical urea application which triggers vegetative succulence and pest outbreaks."
+                ],
+                "preventive_measures": [
+                    "Grow sucking pest-tolerant cultivars with hairy leaf surfaces recommended by ICAR-CICR.",
+                    "Seed treatment with Imidacloprid 70% WS @ 5 g/kg seed or Thiamethoxam 70% WS @ 4 g/kg seed before sowing next season."
+                ],
+                "pre_sowing": [
+                    "Seed treatment with Imidacloprid 70% WS @ 5 g/kg seed or Thiamethoxam 70% WS @ 4 g/kg seed before sowing next season."
+                ],
+                "cultural": [
+                    "Install yellow and blue sticky traps @ 10-15 traps/acre.",
+                    "Erect 3-4 border rows of tall sorghum or maize as barrier crop."
+                ],
+                "biological": [
+                    "Foliar spray of 5% Neem Seed Kernel Extract (NSKE) or Neem oil 1500 ppm @ 5 ml/L on leaf undersides."
+                ],
+                "cibrc_target": "Sucking Pests",
+                "citation": "ICAR-CICR Nagpur Sucking Pest IPM Advisory 2025"
             },
             {
                 "id": "cotton_grey_mildew",
@@ -437,23 +471,24 @@ class CropVisionEngine:
                 "name": "Pink Bollworm Infestation",
                 "type": "Pest Damage",
                 "pathogen": "Pectinophora gossypiella",
-                "symptoms": "Rosette flowers (petals twisted into rosette), premature opening of green bolls, stained lint, and pinhole larval entry points on boll rind.",
-                "distinguishing": "Rosette flowers and internal locule burrowing with pink caterpillars.",
+                "symptoms": "Rosette flowers (petals twisted into rosette and tied with silk), boll bore holes, premature opening of green bolls, stained lint, and pinhole larval entry points on boll rind.",
+                "distinguishing": "Rosette flowers and internal locule burrowing with pink caterpillars; clean bore holes on mature bolls.",
                 "standing_crop_remedies": [
-                    "Release egg parasitoid Trichogramma bactrae @ 60,000/acre at 7-day intervals on standing crop.",
-                    "Foliar spray of Neem Seed Kernel Extract (NSKE 5%) or Neem oil 1500 ppm @ 5 ml/L.",
-                    "Foliar spray of Emamectin Benzoate 5% SG @ 0.44 g/L when ETL (8 moths/trap/night) is crossed."
+                    "Release egg parasitoid Trichogramma bactrae @ 60,000/acre at 7-10 day intervals on standing crop.",
+                    "Foliar spray of 5% Neem Seed Kernel Extract (NSKE) or Neem oil 1500 ppm @ 5 ml/L at early square formation.",
+                    "Foliar spray of Emamectin Benzoate 5% SG @ 0.44 g/L (Proclaim @ 88 g/acre) or Spinetoram 11.7% SC @ 0.85 ml/L (Delegate @ 170 ml/acre) when ETL (8 moths/trap/night for 3 consecutive nights or 10% rosette flowers) is crossed."
                 ],
                 "cultural_sanitation": [
-                    "Install pheromone traps @ 5 per acre for monitoring; 15 per acre for mass trapping.",
+                    "Install delta/funnel pheromone traps @ 4-5 traps/acre for monitoring; 8-10 traps/acre for mass trapping.",
                     "Strict termination of cotton crop by December-January to prevent offseason carryover.",
                     "Hand collection and destruction of rosette flowers during early squaring stage."
                 ],
                 "preventive_measures": [
-                    "Strict adherence to sowing window (June 15 - July 15) and planting non-Bt refuge borders."
+                    "Strict adherence to sowing window (June 15 - July 15) and planting non-Bt refuge borders.",
+                    "Deep summer ploughing to expose pupae in soil to solar heat and predatory birds."
                 ],
                 "pre_sowing": [
-                    "Seed treatment with approved bio-formulations before sowing next season."
+                    "Deep summer ploughing to expose pupae in soil to solar heat and predatory birds."
                 ],
                 "cultural": [
                     "Install pheromone traps @ 5 per acre for monitoring; 15 per acre for mass trapping.",
@@ -461,10 +496,10 @@ class CropVisionEngine:
                 ],
                 "biological": [
                     "Release egg parasitoid Trichogramma bactrae @ 60,000/acre at 7-day intervals.",
-                    "Foliar spray of Neem Seed Kernel Extract (NSKE 5%) or Neem oil 1500 ppm @ 5 ml/L."
+                    "Foliar spray of Neem Seed Kernel Extract (NSKE) or Neem oil 1500 ppm @ 5 ml/L."
                 ],
                 "cibrc_target": "Pink Bollworm",
-                "citation": "ICAR-CICR Nagpur Pink Bollworm Management Strategy"
+                "citation": "ICAR-CICR Nagpur Pink Bollworm Management Strategy 2025"
             },
             {
                 "id": "cotton_chlorosis",
@@ -635,11 +670,11 @@ class CropVisionEngine:
                 "name": "Early Blight",
                 "type": "Fungal",
                 "pathogen": "Alternaria solani",
-                "symptoms": "Dark brown to black necrotic spots with characteristic concentric rings ('target board' appearance) on lower leaves first. Stem lesions cause collar rot.",
-                "distinguishing": "Target-board concentric rings starting from bottom leaves upward.",
+                "symptoms": "Concentric dark target-board rings on lower leaves first, surrounded by chlorotic yellow halos; collar rot on stems and sunken leathery dark lesions at stem end of fruits.",
+                "distinguishing": "Concentric dark target-board rings on lower leaves first, progressing upward.",
                 "standing_crop_remedies": [
-                    "Foliar spray of Bacillus subtilis @ 5g/L or Trichoderma harzianum foliar formulation @ 5g/L on standing foliage.",
-                    "Foliar spray of Mancozeb 75% WP @ 2g/L (Dithane M-45) or Azoxystrobin 18.2% + Difenoconazole 11.4% SC (Amistar Top) @ 1 ml/L on leaves at first lesion onset."
+                    "Foliar spray of Mancozeb 75% WP @ 2g/L (Dithane M-45 @ 600-800 g/acre) or Azoxystrobin 18.2% + Difenoconazole 11.4% SC @ 1 ml/L (Amistar Top @ 200 ml/acre) or Chlorothalonil 75% WP @ 2g/L at first lesion onset.",
+                    "Foliar spray of Bacillus subtilis @ 5g/L or Trichoderma harzianum foliar formulation @ 5g/L on standing foliage."
                 ],
                 "cultural_sanitation": [
                     "Prune bottom 2-3 diseased leaves showing concentric target spots to improve air circulation and prevent soil-splash reinfection.",
@@ -663,6 +698,71 @@ class CropVisionEngine:
                 ],
                 "cibrc_target": "Early Blight",
                 "citation": "ICAR-IIHR Bengaluru Tomato Pathology Manual 2025 & PJTSAU Vegetable Guide"
+            },
+            {
+                "id": "tomato_late_blight",
+                "name": "Late Blight",
+                "type": "Fungal-like (Oomycete)",
+                "pathogen": "Phytophthora infestans",
+                "symptoms": "Water-soaked dark irregular lesions on leaves, petioles, and stems; white delicate fungal downy mildew growth underneath leaves in humid cool conditions; large greasy firm dark brown sunken blotches on fruits.",
+                "distinguishing": "Water-soaked dark irregular lesions with white downy mildew underneath in humid cool weather; rapid blighting of entire foliage distinct from concentric target rings of early blight.",
+                "standing_crop_remedies": [
+                    "Foliar spray of Metalaxyl-M 4% + Mancozeb 64% WG @ 2.5g/L (Ridomil Gold @ 600 g/acre) or Cymoxanil 8% + Mancozeb 64% WP @ 2g/L or Dimethomorph 50% WP @ 1g/L immediately upon first lesion detection.",
+                    "Foliar spray of Copper Oxychloride 50% WP @ 2.5g/L (Blitox @ 1000 g/acre) or Mancozeb 75% WP @ 2g/L on foliage."
+                ],
+                "cultural_sanitation": [
+                    "Collect and deeply bury or burn infected foliar debris and blighted fruits immediately.",
+                    "Strictly avoid overhead sprinkler irrigation; maintain adequate row spacing and trellising for canopy aeration."
+                ],
+                "preventive_measures": [
+                    "Prophylactic foliar spray of Mancozeb 75% WP @ 2g/L prior to forecasted cool rainy or foggy spells.",
+                    "Practice 2-3 year crop rotation avoiding solanaceous crops."
+                ],
+                "pre_sowing": [
+                    "Seedling dip in Trichoderma harzianum @ 10g/L for 30 minutes before transplanting next batch."
+                ],
+                "cultural": [
+                    "Collect and deeply bury infected foliar debris and blighted fruits.",
+                    "Strictly avoid overhead sprinkler irrigation; ensure trellis support."
+                ],
+                "biological": [
+                    "Prophylactic foliar spray of Trichoderma harzianum @ 5g/L prior to humid cool weather."
+                ],
+                "cibrc_target": "Late Blight",
+                "citation": "ICAR-IIHR Bengaluru Vegetable Pathology Advisory 2025"
+            },
+            {
+                "id": "tomato_leaf_curl",
+                "name": "Tomato Leaf Curl Virus (ToLCV)",
+                "type": "Viral",
+                "pathogen": "Tomato leaf curl virus (Begomovirus vectored by Whitefly - Bemisia tabaci)",
+                "symptoms": "Stunted plant growth, severe upward curling and puckering of leaves, thick leathery brittle leaves, yellowing of interveinal margins, flower bud drop, failure to set marketable fruit.",
+                "distinguishing": "Stunted, upward curling, thick leathery leaves; transmitted exclusively by whiteflies.",
+                "standing_crop_remedies": [
+                    "Immediately rogue out and destroy (burn or deeply bury) virus-infected plants showing leaf curl to eliminate virus reservoirs.",
+                    "Foliar spray against whitefly vector: Diafenthiuron 50% WP @ 1.2 g/L (Pegasus @ 240 g/acre) or Spiromesifen 22.9% SC @ 1 ml/L (Oberon @ 200 ml/acre) or Thiamethoxam 25% WG @ 0.4 g/L (Actara @ 80 g/acre) or Neem oil 1500 ppm @ 5 ml/L on leaf undersides."
+                ],
+                "cultural_sanitation": [
+                    "Install yellow sticky traps @ 15-20 traps/acre to monitor and mass-trap adult whiteflies.",
+                    "Raise nursery seedlings under 40-mesh insect-proof nylon net tunnels.",
+                    "Erect 2-3 barrier rows of maize, sorghum, or pearl millet around tomato fields."
+                ],
+                "preventive_measures": [
+                    "Cultivate ToLCV-resistant hybrids developed by ICAR-IIHR (e.g. Arka Rakshak, Arka Samrat, Arka Abhed)."
+                ],
+                "pre_sowing": [
+                    "Raise seedlings under 40-mesh insect-proof nylon net tunnels before field transplanting."
+                ],
+                "unsupported_cure_warning": "Viral infections cannot be cured once systemic within standing plant foliage. Do not apply curative biological or chemical sprays for viral remission. Focus immediately on roguing infected plants and managing whitefly vectors.",
+                "cultural": [
+                    "Rogue out and destroy virus-infected plants immediately.",
+                    "Install yellow sticky traps @ 15-20 traps/acre to trap whiteflies."
+                ],
+                "biological": [
+                    "Foliar spray of Neem oil 1500 ppm @ 5 ml/L at 10-day intervals to suppress vector feeding."
+                ],
+                "cibrc_target": "Leaf Curl",
+                "citation": "ICAR-IIHR Bengaluru Tomato IPM Advisory 2025"
             },
             {
                 "id": "tomato_blossom_end_rot",
@@ -947,7 +1047,89 @@ class CropVisionEngine:
             obs = vision_res.get("visual_observations", "")
             obs_lower = obs.lower()
             detected_crop_val = (vision_res.get("detected_crop") or "").lower()
-            has_valid_crop = detected_crop_val not in ["", "none", "unknown", "unspecified", "non-plant", "లేదు"]
+            morph_just = (vision_res.get("botanical_morphology_justification") or "").lower()
+            combined_morph = f"{obs_lower} {morph_just} {farmer_notes or ''}".lower()
+
+            # =========================================================================
+            # TWO-STAGE MULTIMODAL VISION PIPELINE
+            # STAGE 1: Botanical Crop Classification from Leaf Morphology
+            # =========================================================================
+            caller_crop = resolved_crop or (crop_name.strip() if crop_name else None)
+            
+            # 1. Botanical Cotton Check: palmate 3-5 lobed blade, radial veins, or explicit cotton context
+            is_cotton = (
+                any(w in combined_morph for w in [
+                    "palmate", "radial vein", "radial primary vein", "3-5 lobed", "3 to 5 lobed",
+                    "lobed leaf", "angular spots bounded by vein", "angular water-soaked", "blackarm", "bollworm",
+                    "cotton", "పత్తి", "कपास"
+                ])
+                or detected_crop_val in ["cotton", "పత్తి", "कपास"]
+                or (caller_crop and caller_crop.lower() in ["cotton", "పత్తి", "कपास"])
+            )
+
+            # 2. Botanical Rice / Paddy Check: narrow linear blade, parallel venation, spindle/sheath lesions
+            is_rice = (
+                any(w in combined_morph for w in [
+                    "linear blade", "parallel venat", "parallel vein", "ligule", "auricle",
+                    "sheath blight", "rice blast", "hopper burn", "rice", "paddy", "వరి", "धान"
+                ])
+                or detected_crop_val in ["rice", "paddy", "rice / paddy", "వరి", "धान"]
+                or (caller_crop and any(r in caller_crop.lower() for r in ["rice", "paddy", "వరి", "धान"]))
+            )
+
+            # 3. Botanical Tomato Check: pinnately compound, serrated/lobed leaflets, glandular hairs
+            # HARD NEGATIVE: Never True if leaf exhibits Cotton or Rice morphology!
+            is_tomato = (
+                not is_cotton and not is_rice and (
+                    any(w in combined_morph for w in [
+                        "pinnate", "compound leaf", "serrated leaflet", "glandular hair",
+                        "tomato", "టమోటా", "టమాటా", "टमाटर"
+                    ])
+                    or detected_crop_val in ["tomato", "టమోటా", "टमाटर"]
+                    or (caller_crop and any(t in caller_crop.lower() for t in ["tomato", "టమోటా", "टमाटर"]))
+                )
+            )
+
+            # 4. Botanical Chilli Check: simple ovate/elliptical with acute apex, entire margin
+            is_chilli = (
+                not is_cotton and not is_rice and not is_tomato and (
+                    any(w in combined_morph for w in [
+                        "simple ovate", "elliptical leaf", "entire margin", "inverted boat", "chilli", "chili", "మిరప", "మిర్చి", "मिर्च"
+                    ])
+                    or detected_crop_val in ["chilli", "chili", "మిరప", "మిర్చి"]
+                    or (caller_crop and "chilli" in caller_crop.lower())
+                )
+            )
+
+            # 5. Botanical Maize Check: elongated blade with prominent midrib, parallel venation
+            is_maize = (
+                not is_cotton and not is_rice and not is_tomato and not is_chilli and (
+                    any(w in combined_morph for w in [
+                        "prominent midrib", "whorl", "fall armyworm", "turcicum", "maize", "corn", "మొక్కజొన్న", "मक्का"
+                    ])
+                    or detected_crop_val in ["maize", "corn", "మొక్కజొన్న"]
+                    or (caller_crop and "maize" in caller_crop.lower())
+                )
+            )
+
+            if is_cotton:
+                stage1_crop = "Cotton"
+            elif is_rice:
+                stage1_crop = "Rice / Paddy"
+            elif is_tomato:
+                stage1_crop = "Tomato"
+            elif is_chilli:
+                stage1_crop = "Chilli"
+            elif is_maize:
+                stage1_crop = "Maize"
+            elif caller_crop:
+                stage1_crop = caller_crop
+            elif detected_crop_val and detected_crop_val not in ["", "none", "unknown", "unspecified", "non-plant"]:
+                stage1_crop = vision_res.get("detected_crop")
+            else:
+                stage1_crop = "Unspecified Crop"
+
+            has_valid_crop = stage1_crop not in ["", "none", "unknown", "unspecified", "non-plant", "లేదు", "Unspecified Crop"]
             
             has_botanical_leaf = has_valid_crop or any(w in obs_lower for w in [
                 "leaf", "leaves", "foliage", "plant", "stem", "midrib", "vein", "veins", "chevron", 
@@ -1020,8 +1202,7 @@ class CropVisionEngine:
                 w in diag_str for w in ["healthy", "ఆరోగ్య", "स्वस्थ"]
             ) or is_clean_leaf_illustration
             if is_healthy_leaf:
-                v_crop = vision_res.get("detected_crop")
-                detected_c = v_crop if (v_crop and v_crop.lower() not in ["unknown", "none", "unspecified", "non-plant"]) else (resolved_crop or crop_name or "Healthy Crop")
+                detected_c = stage1_crop if stage1_crop not in ["Unspecified Crop", "None"] else (resolved_crop or crop_name or "Healthy Crop")
                 conf = float(vision_res.get("confidence", 0.95))
 
                 healthy_msg = {
@@ -1065,9 +1246,16 @@ class CropVisionEngine:
             conf = float(vision_res.get("confidence", 0.60))
             is_ambiguous = vision_res.get("is_ambiguous", False) or conf < 0.78
             if is_ambiguous:
-                v_crop = vision_res.get("detected_crop")
-                detected_c = v_crop if (v_crop and v_crop.lower() not in ["unknown", "none", "unspecified"]) else (resolved_crop or crop_name or "Unspecified Crop")
+                detected_c = stage1_crop if stage1_crop not in ["Unspecified Crop", "None"] else (resolved_crop or crop_name or "Unspecified Crop")
                 suspected = vision_res.get("primary_diagnosis") or "Ambiguous / Inconclusive Symptoms"
+                # Prevent cross-crop disease name leaking
+                if detected_c == "Cotton" and any(w in suspected.lower() for w in ["tomato", "early blight", "alternaria", "late blight", "rice", "blast", "sheath"]):
+                    suspected = "Bacterial Blight / Angular Leaf Spot"
+                elif detected_c == "Rice / Paddy" and any(w in suspected.lower() for w in ["tomato", "early blight", "cotton", "pink bollworm", "angular leaf spot"]):
+                    suspected = "Rice Blast / Bacterial Leaf Blight"
+                elif detected_c == "Tomato" and any(w in suspected.lower() for w in ["cotton", "rice", "blast", "pink bollworm", "sheath"]):
+                    suspected = "Early Blight / Late Blight"
+
                 obs = vision_res.get("visual_observations", "Symptoms are visually inconclusive.")
                 reason = vision_res.get("uncertainty_reason") or "Visual symptoms lack distinguishing diagnostic markers"
                 follow_ups = vision_res.get("follow_up_questions") or [
@@ -1077,13 +1265,35 @@ class CropVisionEngine:
 
                 candidates = []
                 for diff in vision_res.get("differential_candidates", []):
+                    c_name = diff.get("disease_name", "Alternative")
+                    c_lower = c_name.lower()
+                    if detected_c == "Cotton" and any(w in c_lower for w in ["tomato", "early blight", "alternaria", "late blight", "rice", "blast", "sheath"]):
+                        continue
+                    if detected_c == "Rice / Paddy" and any(w in c_lower for w in ["tomato", "early blight", "alternaria", "cotton", "pink bollworm"]):
+                        continue
+                    if detected_c == "Tomato" and any(w in c_lower for w in ["cotton", "rice", "blast", "pink bollworm", "sheath", "bph"]):
+                        continue
                     candidates.append(DifferentialCandidate(
                         crop=detected_c,
-                        disease_name=diff.get("disease_name", "Alternative"),
+                        disease_name=c_name,
                         pathology_type=diff.get("pathology_type", "Fungal"),
                         probability=float(diff.get("probability", 0.3)),
                         distinguishing_features=diff.get("distinguishing_features", "")
                     ))
+
+                # If candidates empty due to filtering, populate with authentic crop alternatives from PATHOLOGY_DATABASE
+                if not candidates and detected_c in cls.PATHOLOGY_DATABASE:
+                    for alt_d in cls.PATHOLOGY_DATABASE[detected_c]:
+                        if alt_d["name"].lower() not in str(suspected).lower():
+                            candidates.append(DifferentialCandidate(
+                                crop=detected_c,
+                                disease_name=alt_d["name"],
+                                pathology_type=alt_d["type"],
+                                probability=0.30,
+                                distinguishing_features=alt_d.get("distinguishing", "")
+                            ))
+                            if len(candidates) >= 2:
+                                break
 
                 return DiagnosisResult(
                     status="escalated",
@@ -1103,9 +1313,64 @@ class CropVisionEngine:
                 ), quality
 
             # Sub-case A4: High Confidence Verified Diagnosis (>= 0.78)
-            v_crop = vision_res.get("detected_crop")
-            detected_c = v_crop if (v_crop and v_crop.lower() not in ["unknown", "none", "unspecified", ""]) else (resolved_crop or (crop_name.strip() if crop_name else None))
+            # =========================================================================
+            # STAGE 2: PATHOLOGY DIAGNOSIS ONLY WITHIN VERIFIED IDENTIFIED CROP
+            # =========================================================================
+            detected_c = stage1_crop if stage1_crop not in ["Unspecified Crop", "None"] else (resolved_crop or (crop_name.strip() if crop_name else None))
             disease_diag = vision_res.get("primary_diagnosis")
+
+            # HARD NEGATIVE ENFORCEMENT: Never allow alien diseases across crops!
+            if detected_c == "Cotton":
+                if any(w in str(disease_diag).lower() for w in ["early blight", "tomato", "alternaria", "late blight", "rice blast", "blast", "sheath blight", "bph", "hopper burn"]):
+                    logger.warning(f"Root-cause fix: Corrected alien disease '{disease_diag}' on Cotton to Cotton pathology.")
+                    if any(w in obs_lower for w in ["curling", "bronzing", "hopper burn", "jassid", "whitefly", "thrips"]):
+                        disease_diag = "Sucking Pests Complex (Leafhoppers / Aphids / Thrips / Whiteflies)"
+                        vision_res["pathology_type"] = "Pest Damage"
+                    elif any(w in obs_lower for w in ["rosette", "flower", "boll", "pink"]):
+                        disease_diag = "Pink Bollworm Infestation"
+                        vision_res["pathology_type"] = "Pest Damage"
+                    else:
+                        disease_diag = "Bacterial Blight / Angular Leaf Spot"
+                        vision_res["pathology_type"] = "Bacterial"
+                elif "blight" in str(disease_diag).lower() and "bacterial" not in str(disease_diag).lower():
+                    disease_diag = "Bacterial Blight / Angular Leaf Spot"
+                    vision_res["pathology_type"] = "Bacterial"
+
+            elif detected_c == "Rice / Paddy":
+                if any(w in str(disease_diag).lower() for w in ["early blight", "late blight", "tomato", "alternaria", "cotton", "pink bollworm", "angular leaf spot", "black arm"]):
+                    logger.warning(f"Root-cause fix: Corrected alien disease '{disease_diag}' on Rice to Rice pathology.")
+                    if any(w in obs_lower for w in ["sheath", "waterline", "snake-skin", "serpent"]):
+                        disease_diag = "Sheath Blight"
+                        vision_res["pathology_type"] = "Fungal"
+                    elif any(w in obs_lower for w in ["spindle", "diamond", "ash"]):
+                        disease_diag = "Rice Blast (Leaf & Neck Blast)"
+                        vision_res["pathology_type"] = "Fungal"
+                    elif any(w in obs_lower for w in ["hopper", "bph", "collapse"]):
+                        disease_diag = "Brown Plant Hopper (BPH) / Hopper Burn"
+                        vision_res["pathology_type"] = "Pest Damage"
+                    else:
+                        disease_diag = "Rice Blast (Leaf & Neck Blast)"
+                        vision_res["pathology_type"] = "Fungal"
+                elif "blight" in str(disease_diag).lower() and "bacterial" not in str(disease_diag).lower() and "sheath" not in str(disease_diag).lower():
+                    disease_diag = "Bacterial Leaf Blight (BLB)"
+                    vision_res["pathology_type"] = "Bacterial"
+
+            elif detected_c == "Tomato":
+                if any(w in str(disease_diag).lower() for w in ["rice blast", "blast", "sheath blight", "bacterial leaf blight", "pink bollworm", "bph", "cotton", "rice", "black arm", "angular leaf spot"]):
+                    logger.warning(f"Root-cause fix: Corrected alien disease '{disease_diag}' on Tomato to Tomato pathology.")
+                    if any(w in obs_lower for w in ["water-soaked", "downy", "white mildew", "cool", "humid", "greasy"]):
+                        disease_diag = "Late Blight"
+                        vision_res["pathology_type"] = "Fungal-like (Oomycete)"
+                    elif any(w in obs_lower for w in ["curl", "stunted", "leathery", "whitefly"]):
+                        disease_diag = "Tomato Leaf Curl Virus (ToLCV)"
+                        vision_res["pathology_type"] = "Viral"
+                    else:
+                        disease_diag = "Early Blight"
+                        vision_res["pathology_type"] = "Fungal"
+
+            elif detected_c not in ["Tomato", "Potato"] and any(w in str(disease_diag).lower() for w in ["tomato", "alternaria solani"]):
+                logger.warning(f"Prevented Tomato pathology leakage into non-tomato crop '{detected_c}': {disease_diag}")
+                disease_diag = f"{detected_c} Leaf Pathology"
 
             # Verify that crop and disease are genuinely visually identified with high confidence
             is_valid_crop = bool(detected_c and detected_c.lower() not in ["unknown", "none", "unspecified", "identified crop", "unspecified crop", ""])
@@ -1139,13 +1404,35 @@ class CropVisionEngine:
 
             candidates = []
             for diff in vision_res.get("differential_candidates", []):
+                diff_name = diff.get("disease_name", "Alternative")
+                diff_lower = diff_name.lower()
+                if detected_c == "Cotton" and any(w in diff_lower for w in ["tomato", "early blight", "alternaria", "late blight", "rice", "blast", "sheath"]):
+                    continue
+                if detected_c == "Rice / Paddy" and any(w in diff_lower for w in ["tomato", "early blight", "alternaria", "cotton", "pink bollworm"]):
+                    continue
+                if detected_c == "Tomato" and any(w in diff_lower for w in ["cotton", "rice", "blast", "pink bollworm", "sheath", "bph"]):
+                    continue
                 candidates.append(DifferentialCandidate(
                     crop=detected_c,
-                    disease_name=diff.get("disease_name", "Alternative"),
+                    disease_name=diff_name,
                     pathology_type=diff.get("pathology_type", "Fungal"),
                     probability=float(diff.get("probability", 0.2)),
                     distinguishing_features=diff.get("distinguishing_features", "")
                 ))
+
+            # If candidates empty due to filtering, populate with authentic crop alternatives from PATHOLOGY_DATABASE
+            if not candidates and detected_c in cls.PATHOLOGY_DATABASE:
+                for alt_d in cls.PATHOLOGY_DATABASE[detected_c]:
+                    if alt_d["name"].lower() not in str(disease_diag).lower():
+                        candidates.append(DifferentialCandidate(
+                            crop=detected_c,
+                            disease_name=alt_d["name"],
+                            pathology_type=alt_d["type"],
+                            probability=0.25,
+                            distinguishing_features=alt_d.get("distinguishing", "")
+                        ))
+                        if len(candidates) >= 2:
+                            break
 
             # RAG Retrieval for confirmed disease prioritizing standing foliar management
             rag_query = f"{detected_c} {disease_diag} symptoms foliar management standing crop"

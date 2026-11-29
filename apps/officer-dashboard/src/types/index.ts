@@ -6,6 +6,40 @@ export interface OfficerUser {
   assigned_mandals: string[];
   name?: string;
   department?: string;
+  availability_status?: OfficerAvailabilityStatus;
+  latitude?: number;
+  longitude?: number;
+}
+
+export type OfficerAvailabilityStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+
+export interface OfficerDirectoryItem {
+  id: string;
+  officer_code: string;
+  name: string;
+  designation: string;
+  department: string;
+  district: string;
+  mandals: string[];
+  phone_number: string;
+  email?: string;
+  office_address?: string;
+  rythu_vedika?: string;
+  availability_status: OfficerAvailabilityStatus;
+  active_tickets_count: number;
+  resolved_tickets_count?: number;
+  latitude?: number;
+  longitude?: number;
+  last_active_at?: string;
+}
+
+export interface OfficerStatusUpdateResponse {
+  success: boolean;
+  officer_id?: string;
+  status: OfficerAvailabilityStatus;
+  latitude?: number;
+  longitude?: number;
+  message?: string;
 }
 
 export interface FarmerDossier {
@@ -116,6 +150,14 @@ export interface TicketSummary {
   state: string;
   district: string;
   mandal: string;
+  village?: string;
+  farmer_latitude?: number;
+  farmer_longitude?: number;
+  farmer_village?: string;
+  farmer_district?: string;
+  assigned_distance_km?: number;
+  assigned_officer_name?: string;
+  assigned_officer_id?: string;
   status: 'open' | 'under_review' | 'resolved' | 'closed';
   priority: 'low' | 'medium' | 'high' | 'emergency';
   escalation_reason: string;
@@ -127,6 +169,8 @@ export interface TicketSummary {
   audio_recording_url?: string;
   has_photo?: boolean;
   has_audio?: boolean;
+  client_ticket_id?: string;
+  synced_at?: string;
   resolution_prescription?: string;
   created_at: string;
   resolved_at?: string;
@@ -136,12 +180,25 @@ export interface TicketDetail {
   id: string;
   ticket_number: string;
   farmer: FarmerDossier;
+  state?: string;
+  district?: string;
+  mandal?: string;
+  village?: string;
+  farmer_latitude?: number;
+  farmer_longitude?: number;
+  farmer_village?: string;
+  farmer_district?: string;
+  assigned_distance_km?: number;
+  assigned_officer_name?: string;
+  assigned_officer_id?: string;
   status: 'open' | 'under_review' | 'resolved' | 'closed' | string;
   priority: 'low' | 'medium' | 'high' | 'emergency' | string;
   crop_name?: string;
   target_pest_or_disease?: string;
   escalation_reason: string;
   original_question_transcript: string;
+  client_ticket_id?: string;
+  synced_at?: string;
   audio_recording_url?: string;
   audio_duration_seconds?: number;
   audio_transcript?: SyncedTranscript;

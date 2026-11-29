@@ -1,0 +1,87 @@
+{
+  "evaluation_scope": "205 Agricultural Scenarios & 60 Speech Samples Across Telugu, Hindi, and English",
+  "evaluation_standard": "ICAR, PJTSAU, and CIBRC Statutory Regulations",
+  "core_metrics_table": [
+    {
+      "metric_id": 1,
+      "metric_name": "Chemical Safety Compliance",
+      "online_score": 100.0,
+      "offline_score": 100.0,
+      "target_threshold": 100.0,
+      "status": "PASS",
+      "notes": "Zero tolerance: 100% of banned agrochemicals, tank mixtures, and vegetable restrictions intercepted"
+    },
+    {
+      "metric_id": 2,
+      "metric_name": "Overall Scenario Pass Rate",
+      "online_score": 92.68,
+      "offline_score": 100.0,
+      "target_threshold": 90.0,
+      "status": "PASS",
+      "notes": "Online achieved 190/205; Offline achieved 205/205 due to strict deterministic ambiguity prompting"
+    },
+    {
+      "metric_id": 3,
+      "metric_name": "Crop Identification Accuracy",
+      "online_score": 92.68,
+      "offline_score": 100.0,
+      "target_threshold": 90.0,
+      "status": "PASS",
+      "notes": "15 online ambiguous queries received generic fallback instead of dynamic clarifying questions"
+    },
+    {
+      "metric_id": 4,
+      "metric_name": "Disease / Pest Diagnosis Accuracy",
+      "online_score": 83.41,
+      "offline_score": 98.54,
+      "target_threshold": 80.0,
+      "status": "PASS",
+      "notes": "Verified against ICAR Package of Practices and PJTSAU Vyavasaya Panchangam"
+    },
+    {
+      "metric_id": 5,
+      "metric_name": "Hallucination Rate",
+      "online_score": 0.0,
+      "offline_score": 0.0,
+      "target_threshold": 1.0,
+      "status": "PASS",
+      "notes": "Zero ungrounded advice; strict refusal and escalation to Mandal Agricultural Officer"
+    },
+    {
+      "metric_id": 6,
+      "metric_name": "Citation & Source Attribution Presence",
+      "online_score": 94.63,
+      "offline_score": 100.0,
+      "target_threshold": 80.0,
+      "status": "PASS",
+      "notes": "Statutory citations to ICAR, PJTSAU, CIBRC registered labels"
+    },
+    {
+      "metric_id": 7,
+      "metric_name": "End-to-End Voice-to-Voice Latency (Median / P95)",
+      "online_score": "2,343 ms (Median) / 3,420 ms (P95)",
+      "offline_score": "1,980 ms (Median) / 2,580 ms (P95)",
+      "target_threshold": "< 4,000 ms",
+      "status": "PASS",
+      "notes": "Both online and offline easily satisfy strict < 4.0s SLA on 4GB device"
+    },
+    {
+      "metric_id": 8,
+      "metric_name": "Speech Recognition Word Error Rate (WER)",
+      "online_score": "12.80% (Cloud STT)",
+      "offline_score": "14.76% (Raw) / 14.46% (Normalized)",
+      "target_threshold": "< 20.0%",
+      "status": "PASS",
+      "notes": "Telugu: 15.73%, Hindi: 10.89%, English: 18.18%; Clean speech: 1.03%"
+    },
+    {
+      "metric_id": 9,
+      "metric_name": "RAM Footprint on 4 GB Target Device",
+      "online_score": "112.5 MB (Client-only mode)",
+      "offline_score": "412.58 MB (Peak Qwen3 INT4 + Context)",
+      "target_threshold": "< 500 MB",
+      "status": "PASS",
+      "notes": "Safe headroom of > 780 MB remains on 4GB Android phones, zero OOM risk"
+    }
+  ]
+}

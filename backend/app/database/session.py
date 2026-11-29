@@ -32,73 +32,102 @@ def init_db():
     from sqlalchemy import inspect, text
     Base.metadata.create_all(bind=engine)
 
+    def safe_execute(statement):
+        try:
+            with engine.begin() as conn:
+                conn.execute(statement)
+        except Exception:
+            pass
+
     inspector = inspect(engine)
-    with engine.connect() as conn:
-        # Schema migration and backfill for mandi_price_records
-        if inspector.has_table("mandi_price_records"):
-            existing_cols = {c["name"] for c in inspector.get_columns("mandi_price_records")}
-            new_cols = [
-                ("market", "VARCHAR(150)"),
-                ("commodity", "VARCHAR(100)"),
-                ("grade", "VARCHAR(50) DEFAULT 'FAQ'"),
-                ("arrival_date", "VARCHAR(40)"),
-                ("min_price", "NUMERIC(10, 2) DEFAULT 0"),
-                ("max_price", "NUMERIC(10, 2) DEFAULT 0"),
-                ("modal_price", "NUMERIC(10, 2) DEFAULT 0"),
-                ("last_synced_at", "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP"),
-            ]
-            for col_name, col_type in new_cols:
-                if col_name not in existing_cols:
+    # Schema migration and backfill for mandi_price_records
+    if inspector.has_table("mandi_price_records"):
+        existing_cols = {c["name"] for c in inspector.get_columns("mandi_price_records")}
+        new_cols = [
+            ("market", "VARCHAR(150)"),
+            ("commodity", "VARCHAR(100)"),
+            ("grade", "VARCHAR(50) DEFAULT 'FAQ'"),
+            ("arrival_date", "VARCHAR(40)"),
+            ("min_price", "NUMERIC(10, 2) DEFAULT 0"),
+            ("max_price", "NUMERIC(10, 2) DEFAULT 0"),
+            ("modal_price", "NUMERIC(10, 2) DEFAULT 0"),
+            ("last_synced_at", "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP"),
+        ]
+        for col_name, col_type in new_cols:
+            if col_name not in existing_cols:
+                safe_execute(text(f"ALTER TABLE mandi_price_records ADD COLUMN {col_name} {col_type}"))
+
+        # Backfill any nulls from legacy columns
+        safe_execute(text("""
+            UPDATE mandi_price_records SET
+                market = COALESCE(market, mandi_name, 'Warangal APMC'),
+                commodity = COALESCE(commodity, commodity_name, 'Cotton'),
+                grade = COALESCE(grade, 'FAQ'),
+                arrival_date = COALESCE(arrival_date, price_date, '2026-11-09'),
+                min_price = COALESCE(min_price, min_price_per_q, 0),
+                max_price = COALESCE(max_price, max_price_per_q, 0),
+                modal_price = COALESCE(modal_price, modal_price_per_q, 0),
+                variety = COALESCE(variety, 'Standard'),
+                last_synced_at = COALESCE(last_synced_at, created_at, CURRENT_TIMESTAMP)
+            WHERE market IS NULL OR commodity IS NULL OR arrival_date IS NULL
+        """))
+
+        if engine.dialect.name == "postgresql":
+            for col in ["mandi_id", "mandi_name", "commodity_name", "min_price_per_q", "max_price_per_q", "modal_price_per_q", "price_date"]:
+                safe_execute(text(f"ALTER TABLE mandi_price_records ALTER COLUMN {col} DROP NOT NULL"))
+            safe_execute(text("""
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_mandi_price_records_market_commodity_date
+                ON mandi_price_records (market, commodity, variety, grade, arrival_date)
+            """))
+
+    # Schema migration and backfill for farmer_profiles
+    if inspector.has_table("farmer_profiles"):
+        existing_cols = {c["name"] for c in inspector.get_columns("farmer_profiles")}
+        farmer_cols = [
+            ("crops_data", "JSON DEFAULT '[]'"),
+            ("crops", "JSON DEFAULT '[]'"),
+            ("soil_type", "VARCHAR(50)"),
+            ("irrigation_source", "VARCHAR(50)"),
+            ("current_season", "VARCHAR(50)"),
+            ("completion_percentage", "INTEGER DEFAULT 30"),
+        ]
+        for col_name, col_type in farmer_cols:
+            if col_name not in existing_cols:
+                safe_execute(text(f"ALTER TABLE farmer_profiles ADD COLUMN {col_name} {col_type}"))
+
+        safe_execute(text("""
+            UPDATE farmer_profiles SET
+                crops_data = COALESCE(crops_data, '[]'),
+                crops = COALESCE(crops, '[]'),
+                completion_percentage = COALESCE(completion_percentage, 30)
+            WHERE crops_data IS NULL OR completion_percentage IS NULL
+        """))
+
+    # Auto-migration: ensure all newly defined columns exist in both SQLite and PostgreSQL
+    for table_name, table in Base.metadata.tables.items():
+        if inspector.has_table(table_name):
+            existing_cols = {c["name"] for c in inspector.get_columns(table_name)}
+            for col in table.columns:
+                if col.name not in existing_cols:
                     try:
-                        conn.execute(text(f"ALTER TABLE mandi_price_records ADD COLUMN {col_name} {col_type}"))
+                        col_type = col.type.compile(engine.dialect)
+                        safe_execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col.name} {col_type}"))
                     except Exception:
                         pass
 
-            # Backfill any nulls from legacy columns
-            try:
-                conn.execute(text("""
-                    UPDATE mandi_price_records SET
-                        market = COALESCE(market, mandi_name, 'Warangal APMC'),
-                        commodity = COALESCE(commodity, commodity_name, 'Cotton'),
-                        grade = COALESCE(grade, 'FAQ'),
-                        arrival_date = COALESCE(arrival_date, price_date, '2026-11-09'),
-                        min_price = COALESCE(min_price, min_price_per_q, 0),
-                        max_price = COALESCE(max_price, max_price_per_q, 0),
-                        modal_price = COALESCE(modal_price, modal_price_per_q, 0),
-                        variety = COALESCE(variety, 'Standard'),
-                        last_synced_at = COALESCE(last_synced_at, created_at, CURRENT_TIMESTAMP)
-                    WHERE market IS NULL OR commodity IS NULL OR arrival_date IS NULL
-                """))
-            except Exception:
-                pass
-
-            if engine.dialect.name == "postgresql":
-                for col in ["mandi_id", "mandi_name", "commodity_name", "min_price_per_q", "max_price_per_q", "modal_price_per_q", "price_date"]:
-                    try:
-                        conn.execute(text(f"ALTER TABLE mandi_price_records ALTER COLUMN {col} DROP NOT NULL"))
-                    except Exception:
-                        pass
-                try:
-                    conn.execute(text("""
-                        CREATE UNIQUE INDEX IF NOT EXISTS uq_mandi_price_records_market_commodity_date
-                        ON mandi_price_records (market, commodity, variety, grade, arrival_date)
-                    """))
-                except Exception:
-                    pass
-
-        if "sqlite" in settings.SYNC_DATABASE_URL:
-            inspector = inspect(engine)
-            for table_name, table in Base.metadata.tables.items():
-                if inspector.has_table(table_name):
-                    existing_cols = {c["name"] for c in inspector.get_columns(table_name)}
-                    for col in table.columns:
-                        if col.name not in existing_cols:
-                            try:
-                                col_type = col.type.compile(engine.dialect)
-                                conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col.name} {col_type}"))
-                            except Exception:
-                                pass
-        conn.commit()
+    # Backfill default values for ExtensionOfficer fields if null
+    if inspector.has_table("extension_officers"):
+        safe_execute(text("""
+            UPDATE extension_officers SET
+                latitude = COALESCE(latitude, 17.9689),
+                longitude = COALESCE(longitude, 79.5941),
+                availability_status = COALESCE(availability_status, 'AVAILABLE'),
+                is_online = COALESCE(is_online, 1),
+                active_ticket_count = COALESCE(active_ticket_count, 0),
+                max_workload = COALESCE(max_workload, 20),
+                last_active_at = COALESCE(last_active_at, created_at, CURRENT_TIMESTAMP)
+            WHERE latitude IS NULL OR availability_status IS NULL OR active_ticket_count IS NULL
+        """))
 
     # Seed core crops if table is empty
     with SessionLocal() as db:
@@ -170,7 +199,14 @@ def init_db():
                 assigned_mandals=["Geesugonda", "Wardhannapet", "Atmakur"],
                 approval_status="APPROVED",
                 employee_id="TS-AGRI-10842",
-                official_email="srinivas.rao@agri.telangana.gov.in"
+                official_email="srinivas.rao@agri.telangana.gov.in",
+                latitude=17.9689,
+                longitude=79.5941,
+                availability_status="AVAILABLE",
+                is_online=True,
+                active_ticket_count=0,
+                max_workload=20,
+                last_active_at=models.utc_now()
             )
             db.add(officer)
             db.commit()

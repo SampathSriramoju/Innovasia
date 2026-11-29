@@ -249,7 +249,7 @@ class MockIVRProvider:
         try:
             from sqlalchemy import func
             from app.database.session import SessionLocal
-            from app.database.models import AgriculturalTicket, TicketMessage, User, Crop
+            from app.database.models import AgriculturalTicket, TicketMessage, User, Crop, FarmerProfile
             db = SessionLocal()
             try:
                 clean_digits = re.sub(r'\D', '', caller_number)
@@ -261,9 +261,27 @@ class MockIVRProvider:
                 if not user:
                     user = db.query(User).filter(User.role == "farmer").first()
                 if not user:
-                    user = db.query(User).first()
+                    user = User(
+                        phone_number=caller_number,
+                        full_name=f"Farmer ({caller_number})",
+                        role="farmer",
+                        preferred_lang="te",
+                        is_active=True,
+                        is_verified=True
+                    )
+                    db.add(user)
+                    db.flush()
+                    profile = FarmerProfile(
+                        user_id=user.id,
+                        state="Telangana",
+                        district="Warangal",
+                        mandal="Geesugonda",
+                        village="Dharmaram"
+                    )
+                    db.add(profile)
+                    db.flush()
 
-                farmer_id = user.id if user else str(uuid.uuid4())
+                farmer_id = user.id
                 crop_obj = None
                 if crop:
                     crop_obj = db.query(Crop).filter(
@@ -273,10 +291,10 @@ class MockIVRProvider:
                     ).first()
 
                 farmer_profile = user.farmer_profile if user else None
-                state = farmer_profile.state if farmer_profile else "Telangana"
-                district = farmer_profile.district if farmer_profile else "Warangal"
-                mandal = farmer_profile.mandal if farmer_profile else "Geesugonda"
-                village = farmer_profile.village if farmer_profile else "Dharmaram"
+                state = farmer_profile.state if (farmer_profile and farmer_profile.state) else "Telangana"
+                district = farmer_profile.district if (farmer_profile and farmer_profile.district) else "Warangal"
+                mandal = farmer_profile.mandal if (farmer_profile and farmer_profile.mandal) else "Geesugonda"
+                village = farmer_profile.village if (farmer_profile and farmer_profile.village) else "Dharmaram"
 
                 ticket = AgriculturalTicket(
                     ticket_number=ticket_num,
@@ -429,6 +447,7 @@ class MockIVRProvider:
             "call_id": call_id,
             "session": session.to_dict(),
             "prompt": prompt_obj,
+            "spoken_prompt": initial_prompt_text,
             "is_demo": True,
             "is_simulated": True,
             "provider": self.PROVIDER_NAME,
@@ -571,8 +590,11 @@ class MockIVRProvider:
             "status": session.status,
             "session": session.to_dict(),
             "prompt": prompt_obj,
+            "spoken_prompt": reply_text,
+            "ticket_escalated": bool(ticket_number),
             "ticket_number": ticket_number,
-            "ticket_id": ticket_id,
+            "ticket_id": ticket_number,
+            "db_ticket_id": ticket_id,
             "is_demo": True,
             "is_simulated": True,
             "provider": self.PROVIDER_NAME,
@@ -655,11 +677,23 @@ class MockIVRProvider:
         ticket_number = None
         ticket_id = None
 
-        if safety_decision.needs_escalation:
-            # IMMEDIATE STATUTORY SAFETY ESCALATION
+        user_wants_escalation = any(
+            phrase in query_text.lower() for phrase in [
+                "officer", "mao", "escalate", "human", "agent", "person", "representative", "help",
+                "అధికారి", "వ్యవసాయ అధికారి", "మావో",
+                "अधिकारी", "कृषि अधिकारी", "बात करनी", "बात कराओ"
+            ]
+        )
+
+        if safety_decision.needs_escalation or user_wants_escalation:
+            # IMMEDIATE STATUTORY SAFETY ESCALATION OR OFFICER REQUEST
             # Strictly: NEVER invent pesticide dosages, NEVER recommend unverified chemicals.
             session.status = "escalated"
-            session.escalation_reason = safety_decision.escalation_reason or "Unapproved chemical or dangerous pesticide dosage requested via IVR"
+            session.escalation_reason = (
+                safety_decision.escalation_reason
+                if safety_decision.needs_escalation
+                else "Farmer requested direct MAO officer consultation via voice helpline"
+            )
             ticket_number, ticket_id = self._create_escalation_ticket(
                 caller_number=session.caller_number,
                 reason=session.escalation_reason,
@@ -673,21 +707,30 @@ class MockIVRProvider:
 
             if resolved_lang == "te":
                 reply_text = (
-                    f"భద్రతా హెచ్చరిక: మీరు అడిగిన రసాయన మోతాదు అధికారిక సి.ఐ.బి.ఆర్.సి రికార్డుల్లో ఆమోదం పొందలేదు. "
+                    f"మీ ప్రశ్న మండల వ్యవసాయ అధికారికి (MAO) బదిలీ చేయబడింది. "
+                    f"సహాయక టికెట్ సంఖ్య: {ticket_number}. అధికారి త్వరలో సమాధానమిస్తారు."
+                    if user_wants_escalation and not safety_decision.needs_escalation
+                    else f"భద్రతా హెచ్చరిక: మీరు అడిగిన రసాయన మోతాదు అధికారిక సి.ఐ.బి.ఆర్.సి రికార్డుల్లో ఆమోదం పొందలేదు. "
                     f"తప్పుడు రసాయనాల వాడకం పంటను నాశనం చేస్తుంది. "
                     f"మీ ప్రశ్న మండల వ్యవసాయ అధికారికి బదిలీ చేయబడింది. "
                     f"మీ టికెట్ సంఖ్య: {ticket_number}."
                 )
             elif resolved_lang == "hi":
                 reply_text = (
-                    f"सुरक्षा चेतावनी: यह कीटनाशक या मात्रा केंद्रीय कीटनाशक बोर्ड द्वारा अनुमोदित नहीं है। "
+                    f"आपका प्रश्न मंडल कृषि अधिकारी को भेज दिया गया है। "
+                    f"टिकट संख्या: {ticket_number}। कृषि अधिकारी शीघ्र संपर्क करेंगे।"
+                    if user_wants_escalation and not safety_decision.needs_escalation
+                    else f"सुरक्षा चेतावनी: यह कीटनाशक या मात्रा केंद्रीय कीटनाशक बोर्ड द्वारा अनुमोदित नहीं है। "
                     f"गलत छिड़काव से फसल नष्ट हो सकती है। "
                     f"आपका प्रश्न कृषि विस्तार अधिकारी को ट्रांसफर कर दिया गया है। "
                     f"टिकट संख्या: {ticket_number}."
                 )
             else:
                 reply_text = (
-                    f"Safety Warning: Chemical or dosage not approved in official CIBRC statutory records. "
+                    f"Your request has been routed to your Mandal Agricultural Extension Officer (MAO). "
+                    f"Priority Ticket: {ticket_number}. An officer will review your case shortly."
+                    if user_wants_escalation and not safety_decision.needs_escalation
+                    else f"Safety Warning: Chemical or dosage not approved in official CIBRC statutory records. "
                     f"To prevent crop burning or pesticide poisoning, this issue has been escalated to your Extension Officer. "
                     f"Tracking Ticket: {ticket_number}."
                 )
@@ -704,13 +747,16 @@ class MockIVRProvider:
             gemini_succeeded = False
             try:
                 if gemini_service.is_text_available():
-                    ai_result = await gemini_service.generate_agricultural_response(
-                        query=query_text,
-                        retrieved_contexts=rag_chunks,
-                        language=resolved_lang,
-                        safety_context=safety_context,
-                        query_analysis=analysis,
-                        conversation_history=formatted_history
+                    ai_result = await asyncio.wait_for(
+                        gemini_service.generate_agricultural_response(
+                            query=query_text,
+                            retrieved_contexts=rag_chunks,
+                            language=resolved_lang,
+                            safety_context=safety_context,
+                            query_analysis=analysis,
+                            conversation_history=formatted_history
+                        ),
+                        timeout=3.5
                     )
                     candidate = ai_result.get("text", "")
                     if safety_gate.validate_llm_response(candidate, safety_decision):
@@ -765,14 +811,18 @@ class MockIVRProvider:
             "call_id": call_id,
             "farmer_speech": query_text,
             "response_text": clean_spoken_text,
+            "spoken_prompt": clean_spoken_text,
             "audio_playback_url": tts_url,
             "language": resolved_lang,
             "crop_identified": effective_crop,
             "target_entity_identified": effective_entity,
             "is_safe": is_safe,
+            "safety_alert": not is_safe,
             "is_escalated": bool(session.status == "escalated"),
+            "ticket_escalated": bool(ticket_number),
             "ticket_number": ticket_number,
-            "ticket_id": ticket_id,
+            "ticket_id": ticket_number,
+            "db_ticket_id": ticket_id,
             "session": session.to_dict(),
             "prompt": prompt_obj,
             "is_demo": True,
@@ -804,7 +854,7 @@ class MockIVRProvider:
         ticket_number = None
         ticket_id = None
 
-        if error_key == "silence_timeout":
+        if error_key in ["silence_timeout", "timeout_silence"]:
             recovery_text = self.PROMPTS_MENU.get(lang, self.PROMPTS_MENU["en"])["silence_timeout"]
 
         elif error_key == "speech_recognition_failure":
@@ -886,9 +936,12 @@ class MockIVRProvider:
             "call_id": call_id,
             "error_type": error_key,
             "recovery_prompt": recovery_text,
+            "spoken_prompt": recovery_text,
             "audio_playback_url": tts_url,
+            "ticket_escalated": bool(ticket_number),
             "ticket_number": ticket_number,
-            "ticket_id": ticket_id,
+            "ticket_id": ticket_number,
+            "db_ticket_id": ticket_id,
             "status": session.status,
             "session": session.to_dict(),
             "prompt": prompt_obj,
@@ -999,11 +1052,6 @@ class MockIVRProvider:
         self._sessions.clear()
         for k in self._stats:
             self._stats[k] = 0
-        if IVR_STORE_PATH.exists():
-            try:
-                os.remove(IVR_STORE_PATH)
-            except Exception:
-                pass
 
 
 ivr_service = MockIVRProvider()

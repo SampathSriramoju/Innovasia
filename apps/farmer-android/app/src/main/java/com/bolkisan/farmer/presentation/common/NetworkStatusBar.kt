@@ -41,18 +41,19 @@ fun NetworkStatusBar(
     isVisionAvailable: Boolean? = null,
     outboxCount: Int = 0
 ) {
-    val context = LocalContext.current
     val modelStatus by OfflineModelManager.modelStatus.collectAsState()
+    val offlineCaps by OfflineModelManager.offlineCapabilitiesFlow.collectAsState()
+    val visionModelStatus by com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.visionModelStatus.collectAsState()
+    val isOfflineVisionReady = visionModelStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.READY
 
-    val currentEngineState = remember(isOnline, engineState, modelStatus) {
+    val currentEngineState = remember(isOnline, engineState, modelStatus, offlineCaps) {
         if (engineState != null) {
             engineState
         } else if (isOnline) {
             NetworkEngineState.ONLINE
         } else {
-            val caps = OfflineModelManager.getOfflineCapabilities(context)
-            val canRunSlm = (modelStatus == OfflineModelStatus.READY || caps.modelStatus == OfflineModelStatus.READY) &&
-                    caps.totalRamGb >= 4 && caps.freeRamMb >= 800
+            val canRunSlm = (modelStatus == OfflineModelStatus.READY || offlineCaps.modelStatus == OfflineModelStatus.READY) &&
+                    offlineCaps.totalRamGb >= 4 && offlineCaps.freeRamMb >= 800
             if (canRunSlm) NetworkEngineState.OFFLINE_SLM else NetworkEngineState.OFFLINE_KNOWLEDGE
         }
     }
@@ -97,10 +98,18 @@ fun NetworkStatusBar(
                 "hi" -> "OFFLINE SLM (Qwen3-0.6B On-Device AI)"
                 else -> "OFFLINE SLM (Qwen3-0.6B On-Device AI)"
             }
-            val subtitle = when (language) {
-                "te" -> "పరికరంలో నడిచే మోడల్ (టెక్స్ట్ మాత్రమే • ఫోటోలు అవుట్‌బాక్స్‌లో నిల్వ)"
-                "hi" -> "ऑन-डिवाइस मॉडल (केवल टेक्स्ट • फोटो आउटबॉक्स में कतारबद्ध)"
-                else -> "Edge SLM active (Text only • Photos queued in Outbox)"
+            val subtitle = if (isOfflineVisionReady) {
+                when (language) {
+                    "te" -> "పరికరంలో AI & ఆఫ్‌లైన్ చిత్ర విశ్లేషణ (OFFLINE VISION) సిద్ధంగా ఉంది"
+                    "hi" -> "ऑन-डिवाइस AI और ऑफ़लाइन चित्र विश्लेषण (OFFLINE VISION) तैयार है"
+                    else -> "Edge SLM + OFFLINE VISION (SmolVLM2-500M) active"
+                }
+            } else {
+                when (language) {
+                    "te" -> "పరికరంలో నడిచే మోడల్ (టెక్స్ట్ మాత్రమే • ఆఫ్‌లైన్ విజన్ ఇన్‌స్టాల్ కాలేదు)"
+                    "hi" -> "ऑन-डिवाइस मॉडल (केवल टेक्स्ट • ऑफ़लाइन विज़न इंस्टॉल नहीं है)"
+                    else -> "Edge SLM active (Text only • Offline Vision not installed)"
+                }
             }
             StateConfig(
                 bgColor = Color(0xFFF5F3FF),

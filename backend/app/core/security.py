@@ -89,6 +89,39 @@ async def get_current_user_payload(
 
     return payload
 
+async def get_optional_current_user_payload(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: Session = Depends(get_db)
+) -> Optional[Dict[str, Any]]:
+    """
+    Returns current user payload if a valid Bearer token is provided; otherwise returns None without raising 401.
+    Useful for static image endpoints and public reads where auth is optional.
+    """
+    if not credentials or not credentials.credentials:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials)
+        if not payload or not payload.get("sub"):
+            return None
+        user_id = payload.get("sub")
+        user = db.query(User).filter(User.id == user_id).first()
+        if not user or not user.is_active:
+            return None
+        payload["role"] = user.role
+        payload["phone"] = user.phone_number
+        payload["name"] = user.full_name
+        payload["lang"] = user.preferred_lang
+        if user.role == "extension_officer":
+            officer = db.query(ExtensionOfficer).filter(ExtensionOfficer.user_id == user.id).first()
+            if officer and officer.approval_status == "APPROVED":
+                payload["officer_code"] = officer.officer_code
+                payload["state"] = officer.assigned_state
+                payload["district"] = officer.assigned_district
+                payload["mandals"] = officer.assigned_mandals or []
+        return payload
+    except Exception:
+        return None
+
 class RoleChecker:
     def __init__(self, allowed_roles: List[str]):
         self.allowed_roles = allowed_roles

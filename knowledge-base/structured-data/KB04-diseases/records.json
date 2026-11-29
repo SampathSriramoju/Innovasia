@@ -6,9 +6,9 @@
     "name_te": "వరి అగ్గితెగులు",
     "name_hi": "धान का झुलसा रोग",
     "pathogen_type": "Fungal (Magnaporthe oryzae / Pyricularia oryzae)",
-    "symptoms": "Spindle-shaped / diamond-shaped lesions on leaves with dark brown borders and grayish-white centers. Neck blast causes blackening of neck node, panicles break and hang down, producing empty chaffy grains.",
+    "symptoms": "Spindle-shaped / diamond-shaped lesions on leaves with dark brown borders and ash-grey centers. Neck blast causes blackening and breaking of panicle neck node, producing empty chaffy grains.",
     "favorable_weather": "High relative humidity (>90%), night temperature 19-23°C, prolonged morning dew (4-6 hours), overcast skies.",
-    "citation": "ICAR-IIRR Hyderabad & DPPQS Disease Compendium 2025"
+    "citation": "ICAR-NRRI Cuttack & ICAR-IIRR Hyderabad Rice Disease Compendium 2025"
   },
   {
     "id": "d1000000-0000-0000-0000-000000000002",
@@ -17,7 +17,7 @@
     "name_te": "బాక్టీరియా ఆకుమచ్చ తెగులు",
     "name_hi": "जीवाणु झुलसा रोग",
     "pathogen_type": "Bacterial (Xanthomonas citri pv. malvacearum)",
-    "symptoms": "Small, water-soaked, angular spots on leaves delimited by veins. Lesions coalesce turning reddish-brown to black. Progresses along veins to petioles and stems causing 'black arm', and rotting of young bolls.",
+    "symptoms": "Small, water-soaked, angular spots strictly bounded by veins on leaves, turning dark brown to black. Progresses along veins to black arm on stems and oily sunken lesions on developing bolls.",
     "favorable_weather": "Warm temperature (28-32°C), high humidity (>85%), wind-driven rain showers.",
     "citation": "ICAR-CICR Nagpur Disease Guide 2025"
   },
@@ -28,7 +28,7 @@
     "name_te": "ముందస్తు తెగులు (ఆకుమచ్చ)",
     "name_hi": "अगेती झुलसा",
     "pathogen_type": "Fungal (Alternaria solani)",
-    "symptoms": "Dark brown to black necrotic spots with characteristic concentric rings ('target board' appearance) on lower leaves first. Stem lesions cause collar rot. Sunken leathery dark lesions develop at stem end of fruits.",
+    "symptoms": "Concentric dark target-board rings on lower leaves first, surrounded by chlorotic yellow halos; collar rot on stems and sunken leathery dark lesions at stem end of fruits.",
     "favorable_weather": "Warm temperature (24-29°C), alternating wet and dry periods, heavy dew.",
     "citation": "ICAR-IIHR Bengaluru Tomato Pathology Manual 2025"
   },
@@ -39,9 +39,9 @@
     "name_te": "వరి పాము పొడ తెగులు",
     "name_hi": "शीथ ब्लाइट / पर्णच्छद झुलसा",
     "pathogen_type": "Fungal (Rhizoctonia solani)",
-    "symptoms": "Oval or elliptical greenish-grey water-soaked spots on leaf sheaths near waterline. Lesions enlarge and coalesce with irregular snake-skin pattern bordered by dark brown bands. Spreads upward to flag leaves.",
+    "symptoms": "Oval or elliptical greenish-grey water-soaked spots on leaf sheaths near waterline with irregular serpent-like / snake-skin pattern bordered by dark brown bands, spreading upward to flag leaf.",
     "favorable_weather": "High relative humidity (85-100%), temperature 28-32°C, dense plant canopy, excessive nitrogen fertilizer.",
-    "citation": "PJTSAU Rice Pathology Advisory 2025"
+    "citation": "ICAR-NRRI Cuttack & PJTSAU Rice Pathology Advisory 2025"
   },
   {
     "id": "d1000000-0000-0000-0000-000000000005",
@@ -50,9 +50,9 @@
     "name_te": "బాక్టీరియా ఎండు తెగులు",
     "name_hi": "जीवाणु पत्ती झुलसा",
     "pathogen_type": "Bacterial (Xanthomonas oryzae pv. oryzae)",
-    "symptoms": "Water-soaked streaks starting at leaf tips and margins, expanding into wavy yellowish-white lesions that turn greyish-white. Milky bacterial ooze droplets appear on young lesions in morning. 'Kresek' phase causes seedling wilting.",
+    "symptoms": "Water-soaked streaks starting at leaf tips and wavy margins, expanding downward into yellowish-white to greyish-white lesions with milky bacterial exudate in early morning dew.",
     "favorable_weather": "Temperature 25-34°C, relative humidity >70%, strong winds with continuous rains.",
-    "citation": "ICAR-IIRR Rice BLB Management Protocol 2025"
+    "citation": "ICAR-IIRR Hyderabad & ICAR-NRRI Cuttack Rice BLB Protocol 2025"
   },
   {
     "id": "d1000000-0000-0000-0000-000000000006",
@@ -116,9 +116,9 @@
     "name_te": "ఆలస్యపు తెగులు (లేట్ బ్లైట్)",
     "name_hi": "पछेती झुलसा",
     "pathogen_type": "Oomycete / Fungal-like (Phytophthora infestans)",
-    "symptoms": "Water-soaked irregular blackish-brown lesions on leaves and stems. Under humid conditions, white delicate fungal downy growth appears on underside of leaves. Fruits show large, firm, greasy brown sunken blotches.",
+    "symptoms": "Water-soaked dark irregular lesions on leaves, petioles, and stems; white delicate fungal downy mildew growth underneath leaves in humid cool conditions; large greasy firm dark brown sunken blotches on fruits.",
     "favorable_weather": "Cool temperatures (12-18°C), high relative humidity (>90%), continuous drizzle or persistent fog.",
-    "citation": "ICAR-CPRI & ICAR-IIHR Advisory 2025"
+    "citation": "ICAR-IIHR Bengaluru Vegetable Pathology Advisory 2025"
   },
   {
     "id": "d1000000-0000-0000-0000-000000000012",
@@ -127,9 +127,9 @@
     "name_te": "టమోటా ఆకుముడుత వైరస్ తెగులు",
     "name_hi": "टमाटर लीफ कर्ल वायरस",
     "pathogen_type": "Viral (Tomato leaf curl virus - Begomovirus vectored by Whitefly)",
-    "symptoms": "Severe upward and inward leaf curling, interveinal chlorosis, marked reduction in leaf size, bushy stunted appearance. Flowers drop prematurely; no marketable fruit set.",
+    "symptoms": "Stunted plant growth, severe upward curling and puckering of leaves, thick leathery brittle leaves, yellowing of interveinal margins, flower bud drop, failure to set marketable fruit.",
     "favorable_weather": "High temperatures (30-35°C) and low rainfall which favor heavy whitefly breeding.",
-    "citation": "ICAR-IIHR Tomato Disease Factsheet 2025"
+    "citation": "ICAR-IIHR Bengaluru Tomato Disease Factsheet 2025"
   },
   {
     "id": "d1000000-0000-0000-0000-000000000013",

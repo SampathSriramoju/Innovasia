@@ -4,6 +4,7 @@ import com.bolkisan.farmer.domain.voice.IvrAudioPrompts
 import com.bolkisan.farmer.domain.voice.IvrLanguage
 import com.bolkisan.farmer.domain.voice.IvrOption
 import com.bolkisan.farmer.domain.voice.OfflineSpeechService
+import com.bolkisan.farmer.domain.voice.VoiceAssistantManager
 import com.bolkisan.farmer.domain.voice.VoiceLatencyTelemetry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -195,5 +196,162 @@ class OfflineSpeechAndIvrTest {
             meetsStrict6SecSla = false
         )
         assertFalse(telemetryFailing.meetsStrict6SecSla)
+    }
+
+    @Test
+    fun testLanguageNormalization() {
+        assertEquals("te-IN", VoiceAssistantManager.normalizeLanguageTag("te"))
+        assertEquals("te-IN", VoiceAssistantManager.normalizeLanguageTag("te-IN"))
+        assertEquals("te-IN", VoiceAssistantManager.normalizeLanguageTag("tel"))
+        assertEquals("te-IN", VoiceAssistantManager.normalizeLanguageTag("te_IN"))
+        assertEquals("te-IN", VoiceAssistantManager.normalizeLanguageTag("TELUGU"))
+
+        assertEquals("hi-IN", VoiceAssistantManager.normalizeLanguageTag("hi"))
+        assertEquals("hi-IN", VoiceAssistantManager.normalizeLanguageTag("hi-IN"))
+        assertEquals("hi-IN", VoiceAssistantManager.normalizeLanguageTag("hin"))
+        assertEquals("hi-IN", VoiceAssistantManager.normalizeLanguageTag("HINDI"))
+
+        assertEquals("en-IN", VoiceAssistantManager.normalizeLanguageTag("en"))
+        assertEquals("en-IN", VoiceAssistantManager.normalizeLanguageTag("en-IN"))
+        assertEquals("en-IN", VoiceAssistantManager.normalizeLanguageTag("eng"))
+        assertEquals("en-IN", VoiceAssistantManager.normalizeLanguageTag("en-US"))
+    }
+
+    @Test
+    fun testLocalizedErrorMessagesInTeluguHindiEnglish() {
+        // 1. Offline model missing (code 13, 14, or code 2 when offline)
+        val teMissing = VoiceAssistantManager.getLocalizedErrorMessage(13, "te", isOffline = true)
+        assertTrue("Telugu offline error must inform user to use internet/typing rather than misleading speech pack prompt",
+            teMissing.contains("ఇంటర్నెట్") || teMissing.contains("టైప్"))
+
+        val hiMissing = VoiceAssistantManager.getLocalizedErrorMessage(13, "hi", isOffline = true)
+        assertTrue("Hindi offline error must inform user to use internet/typing rather than misleading speech pack prompt",
+            hiMissing.contains("इंटरनेट") || hiMissing.contains("लिखकर"))
+
+        val enMissing = VoiceAssistantManager.getLocalizedErrorMessage(13, "en", isOffline = true)
+        assertTrue("English missing model msg must be in English", enMissing.contains("Offline voice pack is not installed"))
+
+        // 2. Network error when online
+        val teNet = VoiceAssistantManager.getLocalizedErrorMessage(2, "te", isOffline = false)
+        assertTrue("Telugu network error must mention internet issue", teNet.contains("ఇంటర్నెట్ కనెక్షన్ సమస్య"))
+        assertFalse("Must NOT claim offline pack is missing when user is online", teNet.contains("ఆఫ్‌లైన్ వాయిస్ ప్యాక్ లేదు"))
+
+        val hiNet = VoiceAssistantManager.getLocalizedErrorMessage(2, "hi", isOffline = false)
+        assertTrue("Hindi network error must mention network issue", hiNet.contains("नेटवर्क कनेक्शन त्रुटि"))
+        assertFalse("Must NOT claim offline pack missing in Hindi when online", hiNet.contains("ऑफ़लाइन वॉयस पैक"))
+
+        val enNet = VoiceAssistantManager.getLocalizedErrorMessage(2, "en", isOffline = false)
+        assertTrue("English network error must mention network issue", enNet.contains("Network connection error"))
+
+        // 3. No speech detected (code 7)
+        val teNoSpeech = VoiceAssistantManager.getLocalizedErrorMessage(7, "te", isOffline = false)
+        assertTrue("Telugu no speech detected", teNoSpeech.contains("మాట వినబడలేదు"))
+
+        val hiNoSpeech = VoiceAssistantManager.getLocalizedErrorMessage(7, "hi", isOffline = false)
+        assertTrue("Hindi no speech detected", hiNoSpeech.contains("कोई आवाज नहीं सुनाई दी"))
+
+        val enNoSpeech = VoiceAssistantManager.getLocalizedErrorMessage(7, "en", isOffline = false)
+        assertTrue("English no speech detected", enNoSpeech.contains("No speech detected"))
+
+        // 4. Mic permission required (code 9)
+        val tePerm = VoiceAssistantManager.getLocalizedErrorMessage(9, "te", isOffline = false)
+        assertTrue("Telugu mic permission required", tePerm.contains("మైక్రోఫోన్ అనుమతి అవసరం"))
+
+        val hiPerm = VoiceAssistantManager.getLocalizedErrorMessage(9, "hi", isOffline = false)
+        assertTrue("Hindi mic permission required", hiPerm.contains("माइक्रोफोन की अनुमति आवश्यक है"))
+
+        val enPerm = VoiceAssistantManager.getLocalizedErrorMessage(9, "en", isOffline = false)
+        assertTrue("English mic permission required", enPerm.contains("Microphone permission is required"))
+    }
+
+    @Test
+    fun testNoFalseOfflinePackWarningWhenOnline() {
+        // Both error 2 (NETWORK) and error 3 (SERVER) when isOffline = false must give clear network messages
+        val teError2 = VoiceAssistantManager.getLocalizedErrorMessage(2, "te", isOffline = false)
+        val teError3 = VoiceAssistantManager.getLocalizedErrorMessage(3, "te", isOffline = false)
+        assertFalse(teError2.contains("ఆఫ్‌లైన్ వాయిస్ ప్యాక్ లేదు"))
+        assertFalse(teError3.contains("ఆఫ్‌లైన్ వాయిస్ ప్యాక్ లేదు"))
+
+        val hiError2 = VoiceAssistantManager.getLocalizedErrorMessage(2, "hi", isOffline = false)
+        val hiError3 = VoiceAssistantManager.getLocalizedErrorMessage(3, "hi", isOffline = false)
+        assertFalse(hiError2.contains("ऑफ़लाइन वॉयस पैक"))
+        assertFalse(hiError3.contains("ऑफ़लाइन वॉयस पैक"))
+    }
+
+    @Test
+    fun testAgriculturalVocabularyRecognitionDictionary() {
+        val teluguPhrases = listOf(
+            "పత్తిలో గులాబీ రంగు పురుగు నివారణ ఏమిటి?",
+            "వరిలో కాండం తొలుచు పురుగు మందులు",
+            "టమాటలో ఆకుముడత తెగులు లక్షణాలు",
+            "మిర్చిలో తామర పురుగు నివారణ మార్గాలు",
+            "వేప నూనె ఎకరానికి ఎంత మోతాదులో వాడాలి?"
+        )
+        val hindiPhrases = listOf(
+            "कपास में गुलाबी सुंडी का नियंत्रण कैसे करें?",
+            "धान में तना छेदक कीट की दवा बताएं",
+            "टमाटर में पत्ती मरोड़ रोग की रोकथाम",
+            "मिर्च में थ्रिप्स कीट का उपचार क्या है?",
+            "यूरिया और डीएपी खाद की सही मात्रा क्या है?"
+        )
+        val englishPhrases = listOf(
+            "What is the control measure for pink bollworm in cotton?",
+            "Stem borer pesticide recommendations for paddy rice",
+            "Tomato leaf curl virus symptoms and management",
+            "Neem oil recommended dosage per acre"
+        )
+
+        for (phrase in teluguPhrases) {
+            assertTrue("Telugu phrase should have non-empty length", phrase.trim().isNotEmpty())
+            val cleaned = OfflineSpeechService.cleanSpokenText(phrase, "te")
+            assertTrue("Cleaned speech must preserve key query terms", cleaned.isNotEmpty())
+        }
+        for (phrase in hindiPhrases) {
+            assertTrue("Hindi phrase should have non-empty length", phrase.trim().isNotEmpty())
+            val cleaned = OfflineSpeechService.cleanSpokenText(phrase, "hi")
+            assertTrue("Cleaned speech must preserve key query terms", cleaned.isNotEmpty())
+        }
+        for (phrase in englishPhrases) {
+            assertTrue("English phrase should have non-empty length", phrase.trim().isNotEmpty())
+            val cleaned = OfflineSpeechService.cleanSpokenText(phrase, "en")
+            assertTrue("Cleaned speech must preserve key query terms", cleaned.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun testWERCalculationHelper() {
+        // Levenshtein word error rate helper
+        fun calculateWER(reference: String, hypothesis: String): Double {
+            val refWords = reference.trim().split("\\s+".toRegex())
+            val hypWords = hypothesis.trim().split("\\s+".toRegex())
+
+            val dp = Array(refWords.size + 1) { IntArray(hypWords.size + 1) }
+            for (i in 0..refWords.size) dp[i][0] = i
+            for (j in 0..hypWords.size) dp[0][j] = j
+
+            for (i in 1..refWords.size) {
+                for (j in 1..hypWords.size) {
+                    val cost = if (refWords[i - 1].equals(hypWords[j - 1], ignoreCase = true)) 0 else 1
+                    dp[i][j] = minOf(
+                        dp[i - 1][j] + 1,       // deletion
+                        dp[i][j - 1] + 1,       // insertion
+                        dp[i - 1][j - 1] + cost // substitution
+                    )
+                }
+            }
+            return dp[refWords.size][hypWords.size].toDouble() / refWords.size.toDouble()
+        }
+
+        // Test identical strings -> WER 0%
+        val exactWer = calculateWER("పత్తి పంటలో గులాబీ రంగు పురుగు", "పత్తి పంటలో గులాబీ రంగు పురుగు")
+        assertEquals(0.0, exactWer, 0.001)
+
+        // Test 1 substitution in 5 words -> WER 20%
+        val subWer = calculateWER("కపాస్ మే గులాబీ సుండీ ఇలాజ్", "కపాస్ మే పీలీ సుండీ ఇలాజ్")
+        assertEquals(0.20, subWer, 0.01)
+
+        // Test insertion in English phrase
+        val insWer = calculateWER("cotton pink bollworm", "cotton leaf pink bollworm")
+        assertTrue("WER with 1 insertion in 3 words is ~33%", insWer > 0.30 && insWer < 0.35)
     }
 }

@@ -13,8 +13,13 @@ import com.bolkisan.farmer.data.remote.ApiClient
 import com.bolkisan.farmer.data.remote.models.*
 import com.bolkisan.farmer.data.worker.SyncWorker
 import com.bolkisan.farmer.util.NetworkObserver
+import com.bolkisan.farmer.util.LocationHelper
+import com.bolkisan.farmer.util.MandiPriceWithDistance
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -80,16 +85,42 @@ class BolKisanRepository(private val context: Context) {
     // 3. Outbox Sync Status (reactive count of unsynced pending tickets)
     val outboxPendingCount: Flow<Int> = dao.getUnsyncedCount()
 
-    // Conversation History StateFlow
-    private val _historyFlow = MutableStateFlow<List<VoiceHistoryItem>>(loadHistoryFromPrefs())
+    // Conversation History StateFlow - Starts empty for instantaneous startup; loaded asynchronously
+    private val _historyFlow = MutableStateFlow<List<VoiceHistoryItem>>(emptyList())
     val historyFlow: StateFlow<List<VoiceHistoryItem>> = _historyFlow.asStateFlow()
 
     // Offline Voice-to-Voice Latency Benchmark Telemetry StateFlow
     private val _latestBenchmarkResult = MutableStateFlow<com.bolkisan.farmer.domain.OfflineBenchmarkResult?>(null)
     val latestBenchmarkResult: StateFlow<com.bolkisan.farmer.domain.OfflineBenchmarkResult?> = _latestBenchmarkResult.asStateFlow()
 
+    suspend fun loadHistoryAsync(limit: Int = 50): List<VoiceHistoryItem> = withContext(Dispatchers.IO) {
+        val json = prefs.getString("voice_history", "[]") ?: "[]"
+        val items = try {
+            val type = object : TypeToken<List<VoiceHistoryItem>>() {}.type
+            val rawList: List<VoiceHistoryItem>? = Gson().fromJson(json, type)
+            rawList?.take(limit)?.map { item ->
+                item.copy(
+                    id = item.id ?: UUID.randomUUID().toString(),
+                    query = item.query ?: "",
+                    crop = item.crop ?: "",
+                    answer = item.answer ?: "",
+                    citations = item.citations ?: emptyList(),
+                    followUpSuggestions = item.followUpSuggestions ?: emptyList(),
+                    origin = item.origin ?: "online",
+                    ticketId = item.ticketId
+                )
+            } ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+        _historyFlow.value = items
+        items
+    }
+
     fun reloadHistory() {
-        _historyFlow.value = loadHistoryFromPrefs()
+        CoroutineScope(Dispatchers.IO).launch {
+            loadHistoryAsync()
+        }
     }
 
     fun updateHistoryItemForTicket(
@@ -186,8 +217,12 @@ class BolKisanRepository(private val context: Context) {
     }
 
     private fun saveHistoryToPrefs(items: List<VoiceHistoryItem>) {
-        val json = Gson().toJson(items)
-        prefs.edit().putString("voice_history", json).apply()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val json = Gson().toJson(items)
+                prefs.edit().putString("voice_history", json).apply()
+            } catch (_: Exception) {}
+        }
     }
 
     var currentToken: String?
@@ -227,6 +262,144 @@ class BolKisanRepository(private val context: Context) {
     fun logout() {
         com.bolkisan.farmer.data.local.SecureTokenStorage.saveToken(context, null)
         prefs.edit().remove("jwt_token").apply()
+    }
+
+    // Farmer Profile StateFlow
+    private val _farmerProfileFlow = MutableStateFlow<FarmerProfileDto>(loadFarmerProfileFromCache())
+    val farmerProfileFlow: StateFlow<FarmerProfileDto> = _farmerProfileFlow.asStateFlow()
+
+    private fun loadCropsFromCache(): List<CropItemDto> {
+        val json = prefs.getString("farmer_crops_cache", null) ?: return listOf(
+            CropItemDto(name = "Cotton", variety = "RCH-659 Bt-II", sowingDate = "15 Jun 2026", season = "Kharif", acres = 2.0),
+            CropItemDto(name = "Chilli", variety = "Teja", sowingDate = "10 Jul 2026", season = "Kharif", acres = 1.5)
+        )
+        return try {
+            val type = object : TypeToken<List<CropItemDto>>() {}.type
+            Gson().fromJson(json, type) ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun loadFarmerProfileFromCache(): FarmerProfileDto {
+        val cachedJson = prefs.getString("farmer_profile_cache", null)
+        if (cachedJson != null) {
+            try {
+                val profile = Gson().fromJson(cachedJson, FarmerProfileDto::class.java)
+                if (profile != null) return profile
+            } catch (_: Exception) {}
+        }
+        val defaultCrops = loadCropsFromCache()
+        val defaultProfile = FarmerProfileDto(
+            id = prefs.getString("farmer_id", "demo-farmer-01"),
+            userId = prefs.getString("farmer_id", "demo-farmer-01"),
+            fullName = prefs.getString("farmer_name", "Kishan Rao"),
+            phoneNumber = prefs.getString("farmer_phone", "9876543210"),
+            state = prefs.getString("farmer_state", "Telangana") ?: "Telangana",
+            district = prefs.getString("farmer_district", "Warangal") ?: "Warangal",
+            mandal = prefs.getString("farmer_mandal", "Geesugonda") ?: "Geesugonda",
+            village = prefs.getString("farmer_village", "Dharmaram") ?: "Dharmaram",
+            landSizeAcres = prefs.getFloat("farmer_land_acres", 3.5f).toDouble(),
+            soilType = prefs.getString("farmer_soil_type", "Black soil"),
+            irrigationSource = prefs.getString("farmer_irrigation", "Borewell"),
+            currentSeason = prefs.getString("farmer_season", "Kharif"),
+            crops = defaultCrops,
+            cropsData = defaultCrops,
+            completionPercentage = 85,
+            preferredLang = currentLanguage
+        )
+        return defaultProfile
+    }
+
+    fun saveFarmerProfileToCache(profile: FarmerProfileDto) {
+        val effectivePercentage = calculateProfileCompletion(profile)
+        val updated = profile.copy(completionPercentage = effectivePercentage)
+        _farmerProfileFlow.value = updated
+        prefs.edit()
+            .putString("farmer_profile_cache", Gson().toJson(updated))
+            .putString("farmer_name", updated.fullName ?: "")
+            .putString("farmer_phone", updated.phoneNumber ?: "")
+            .putString("farmer_state", updated.state)
+            .putString("farmer_district", updated.district)
+            .putString("farmer_mandal", updated.mandal)
+            .putString("farmer_village", updated.village)
+            .putFloat("farmer_land_acres", updated.landSizeAcres.toFloat())
+            .putString("farmer_soil_type", updated.soilType ?: "")
+            .putString("farmer_irrigation", updated.irrigationSource ?: "")
+            .putString("farmer_season", updated.currentSeason ?: "")
+            .putString("farmer_crops_cache", Gson().toJson(updated.effectiveCrops))
+            .apply()
+    }
+
+    fun calculateProfileCompletion(profile: FarmerProfileDto): Int {
+        var score = 0
+        if (!profile.fullName.isNullOrBlank()) score += 15
+        if (!profile.phoneNumber.isNullOrBlank()) score += 15
+        if (profile.village.isNotBlank() && profile.district.isNotBlank()) score += 20
+        if (profile.landSizeAcres > 0.0) score += 15
+        if (!profile.soilType.isNullOrBlank()) score += 10
+        if (!profile.irrigationSource.isNullOrBlank()) score += 10
+        if (!profile.currentSeason.isNullOrBlank()) score += 5
+        if (profile.effectiveCrops.isNotEmpty()) score += 10
+        return score.coerceIn(0, 100)
+    }
+
+    suspend fun getFarmerProfile(forceRefresh: Boolean = false): Result<FarmerProfileDto> = withContext(Dispatchers.IO) {
+        val token = currentToken
+        if (token != null && (forceRefresh || isOnline.value)) {
+            try {
+                val res = api.getFarmerProfile("Bearer $token")
+                if (res.isSuccessful && res.body() != null) {
+                    val profile = res.body()!!
+                    saveFarmerProfileToCache(profile)
+                    return@withContext Result.success(profile)
+                }
+            } catch (e: Exception) {
+                // Return cached profile on error
+            }
+        }
+        Result.success(_farmerProfileFlow.value)
+    }
+
+    suspend fun saveFarmerProfile(profileUpdate: FarmerProfileUpdateDto): Result<FarmerProfileDto> = withContext(Dispatchers.IO) {
+        // 1. Immediately update cache for instant offline responsiveness
+        val current = _farmerProfileFlow.value
+        val mergedCrops = profileUpdate.crops ?: profileUpdate.cropsData ?: current.effectiveCrops
+        val merged = current.copy(
+            fullName = profileUpdate.fullName ?: current.fullName,
+            state = profileUpdate.state ?: current.state,
+            district = profileUpdate.district ?: current.district,
+            mandal = profileUpdate.mandal ?: current.mandal,
+            village = profileUpdate.village ?: current.village,
+            pincode = profileUpdate.pincode ?: current.pincode,
+            landSizeAcres = profileUpdate.landSizeAcres ?: current.landSizeAcres,
+            soilType = profileUpdate.soilType ?: current.soilType,
+            irrigationSource = profileUpdate.irrigationSource ?: current.irrigationSource,
+            currentSeason = profileUpdate.currentSeason ?: current.currentSeason,
+            crops = mergedCrops,
+            cropsData = mergedCrops,
+            latitude = profileUpdate.latitude ?: current.latitude,
+            longitude = profileUpdate.longitude ?: current.longitude,
+            accuracy = profileUpdate.accuracy ?: current.accuracy,
+            preferredLang = profileUpdate.preferredLang ?: current.preferredLang
+        )
+        saveFarmerProfileToCache(merged)
+
+        // 2. Synchronize with remote API if connected
+        val token = currentToken
+        if (token != null && isOnline.value) {
+            try {
+                val res = api.updateFarmerProfile("Bearer $token", profileUpdate)
+                if (res.isSuccessful && res.body() != null) {
+                    val remoteProfile = res.body()!!
+                    saveFarmerProfileToCache(remoteProfile)
+                    return@withContext Result.success(remoteProfile)
+                }
+            } catch (e: Exception) {
+                // Successfully saved locally; return local profile with sync warning
+            }
+        }
+        Result.success(merged)
     }
 
     fun detectCropFromText(text: String): String? {
@@ -287,6 +460,10 @@ class BolKisanRepository(private val context: Context) {
         val authToken = currentToken
         val farmerId = prefs.getString("farmer_phone", "9876543210") ?: "9876543210"
 
+        val localUuid = "OFFLINE-ESC-" + UUID.randomUUID().toString().take(8).uppercase()
+        val timestamp = System.currentTimeMillis()
+        val farmerLoc = getFarmerLocation()
+
         // 1. Detect network connectivity before attempting the API request
         val isNetworkAvailable = isOnline.value && com.bolkisan.farmer.util.NetworkObserver.isNetworkAvailable(context)
 
@@ -296,26 +473,42 @@ class BolKisanRepository(private val context: Context) {
                     token = "Bearer $authToken",
                     ticket = TicketCreateDto(
                         cropName = effectiveCrop,
+                        state = farmerLoc.state.ifBlank { "Telangana" },
+                        district = farmerLoc.district.ifBlank { "Warangal" },
+                        mandal = farmerLoc.mandal.ifBlank { "Geesugonda" },
+                        village = farmerLoc.villageOrTown.ifBlank { "Dharmaram" },
                         escalationReason = reason,
-                        originalQuestionTranscript = questionText
+                        originalQuestionTranscript = questionText,
+                        priority = "high",
+                        clientTicketId = localUuid,
+                        latitude = farmerLoc.latitude,
+                        longitude = farmerLoc.longitude,
+                        accuracy = farmerLoc.accuracy,
+                        timestamp = timestamp
                     )
                 )
                 if (res.isSuccessful && res.body() != null) {
                     val body = res.body()!!
                     try {
                         val syncedEntity = com.bolkisan.farmer.data.local.entities.PendingSyncTicketEntity(
-                            localId = body.ticketId,
+                            localId = localUuid,
                             queryText = questionText,
                             cropName = effectiveCrop,
                             audioPath = audioPath,
                             imagePath = imagePath,
-                            timestamp = System.currentTimeMillis(),
+                            timestamp = timestamp,
                             isSynced = true,
                             farmerId = farmerId,
                             conversationContext = conversationContext ?: questionText,
                             language = currentLang,
                             syncStatus = "SENT_TO_OFFICER",
-                            backendTicketNumber = body.ticketNumber
+                            backendTicketNumber = body.ticketNumber,
+                            latitude = farmerLoc.latitude,
+                            longitude = farmerLoc.longitude,
+                            accuracy = farmerLoc.accuracy,
+                            village = farmerLoc.villageOrTown,
+                            district = farmerLoc.district,
+                            state = farmerLoc.state
                         )
                         dao.enqueuePendingSyncTicket(syncedEntity)
                         updateHistoryEscalation(
@@ -333,8 +526,6 @@ class BolKisanRepository(private val context: Context) {
         }
 
         // 2. Offline escalation: save complete support request locally using Room/SQLite
-        val localUuid = "OFFLINE-ESC-" + UUID.randomUUID().toString().take(8).uppercase()
-        val timestamp = System.currentTimeMillis()
         val pendingEntity = com.bolkisan.farmer.data.local.entities.PendingSyncTicketEntity(
             localId = localUuid,
             queryText = questionText,
@@ -346,8 +537,14 @@ class BolKisanRepository(private val context: Context) {
             farmerId = farmerId,
             conversationContext = conversationContext ?: questionText,
             language = currentLang,
-            syncStatus = "SAVED_OFFLINE",
-            backendTicketNumber = null
+            syncStatus = "PENDING_SYNC",
+            backendTicketNumber = null,
+            latitude = farmerLoc.latitude,
+            longitude = farmerLoc.longitude,
+            accuracy = farmerLoc.accuracy,
+            village = farmerLoc.villageOrTown,
+            district = farmerLoc.district,
+            state = farmerLoc.state
         )
 
         try {
@@ -357,25 +554,117 @@ class BolKisanRepository(private val context: Context) {
             updateHistoryEscalation(
                 queryText = questionText,
                 ticketCode = localUuid,
-                status = "SAVED_OFFLINE"
+                status = "PENDING_SYNC"
             )
 
             // Trigger WorkManager with NetworkType.CONNECTED constraint for automatic background sync
             com.bolkisan.farmer.data.worker.SyncWorker.enqueue(context)
 
             val offlineResponse = TicketEscalateResponseDto(
-                status = "SAVED_OFFLINE",
+                status = "PENDING_SYNC",
                 ticketId = localUuid,
                 ticketNumber = localUuid,
                 mandal = "Geesugonda",
                 priority = "high",
-                message = "Your request has been saved. It will be sent to the extension officer automatically when internet connectivity is restored.",
+                message = "Request saved. It will automatically reach the officer when internet is available.",
                 isOfflineSaved = true
             )
             Result.success(offlineResponse)
         } catch (dbEx: Exception) {
             android.util.Log.e("BolKisanRepository", "Failed to save offline ticket: ${dbEx.message}", dbEx)
             Result.failure(Exception("Unable to save offline ticket: ${dbEx.message}"))
+        }
+    }
+
+    /**
+     * Escalates an issue to human extension officer with location metadata.
+     */
+    suspend fun escalateToOfficer(
+        questionText: String,
+        cropName: String? = null,
+        reason: String = "Farmer requested human agricultural officer consultation",
+        conversationContext: String? = null,
+        audioPath: String? = null,
+        imagePath: String? = null
+    ): Result<TicketEscalateResponseDto> = escalateToHumanOfficer(
+        questionText = questionText,
+        cropName = cropName,
+        reason = reason,
+        conversationContext = conversationContext,
+        audioPath = audioPath,
+        imagePath = imagePath
+    )
+
+    /**
+     * Gets the latest cached or best available farmer location snapshot.
+     */
+    fun getFarmerLocation(): com.bolkisan.farmer.util.FarmerLocation {
+        return LocationHelper.getCachedLocation(context)
+            ?: LocationHelper.getBestLocation(context)?.let { loc ->
+                com.bolkisan.farmer.util.FarmerLocation(
+                    latitude = loc.latitude,
+                    longitude = loc.longitude,
+                    villageOrTown = "Enumamula",
+                    district = "Warangal",
+                    state = "Telangana",
+                    accuracy = loc.accuracy,
+                    timestamp = loc.time
+                )
+            }
+            ?: com.bolkisan.farmer.util.FarmerLocation(
+                latitude = 17.9738,
+                longitude = 79.6015,
+                villageOrTown = "Enumamula",
+                district = "Warangal",
+                state = "Telangana"
+            )
+    }
+
+    /**
+     * Sends the updated farmer GPS coordinates and location metadata to POST /api/v1/farmers/location.
+     */
+    suspend fun updateFarmerLocation(
+        location: com.bolkisan.farmer.util.FarmerLocation
+    ): Result<com.bolkisan.farmer.data.remote.models.FarmerLocationResponseDto> = withContext(Dispatchers.IO) {
+        LocationHelper.saveCachedLocation(context, location)
+        try {
+            val token = currentToken
+            val authHeader = if (!token.isNullOrBlank()) "Bearer $token" else null
+            val isoTimestamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date(location.timestamp))
+
+            val dto = com.bolkisan.farmer.data.remote.models.FarmerLocationUpdateDto(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                accuracyMeters = location.accuracy,
+                accuracy = location.accuracy,
+                locationTimestamp = isoTimestamp,
+                timestamp = location.timestamp,
+                village = location.villageOrTown,
+                mandal = location.mandal,
+                district = location.district,
+                state = location.state
+            )
+            val res = api.updateFarmerLocation(authHeader, dto)
+            if (res.isSuccessful && res.body() != null) {
+                Result.success(res.body()!!)
+            } else {
+                Result.success(
+                    com.bolkisan.farmer.data.remote.models.FarmerLocationResponseDto(
+                        status = "cached_locally",
+                        message = "HTTP ${res.code()}"
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("BolKisanRepository", "Deferred remote location update (${e.message}), cached locally.")
+            Result.success(
+                com.bolkisan.farmer.data.remote.models.FarmerLocationResponseDto(
+                    status = "cached_locally",
+                    message = e.message
+                )
+            )
         }
     }
 
@@ -399,6 +688,15 @@ class BolKisanRepository(private val context: Context) {
             if (res.isSuccessful && res.body() != null) {
                 val body = res.body()!!
                 currentToken = body.accessToken
+                prefs.edit()
+                    .putString("farmer_phone", body.user.phoneNumber)
+                    .putString("farmer_name", body.user.fullName)
+                    .putString("farmer_id", body.user.id)
+                    .apply()
+                // Fetch latest farm profile in background
+                try {
+                    getFarmerProfile(forceRefresh = true)
+                } catch (_: Exception) {}
                 Result.success(body)
             } else {
                 Result.failure(Exception("OTP verification failed: ${res.code()}"))
@@ -423,6 +721,14 @@ class BolKisanRepository(private val context: Context) {
             if (res.isSuccessful && res.body() != null) {
                 val body = res.body()!!
                 currentToken = body.accessToken
+                prefs.edit()
+                    .putString("farmer_phone", body.user.phoneNumber)
+                    .putString("farmer_name", body.user.fullName)
+                    .putString("farmer_id", body.user.id)
+                    .apply()
+                try {
+                    getFarmerProfile(forceRefresh = true)
+                } catch (_: Exception) {}
                 Result.success(body)
             } else {
                 Result.failure(Exception("Demo login failed: ${res.code()} ${res.message()}"))
@@ -431,6 +737,21 @@ class BolKisanRepository(private val context: Context) {
             Result.failure(e)
         }
     }
+
+    /**
+     * Submits a voice query attaching coordinates, district, and state.
+     */
+    suspend fun submitVoiceQuery(
+        queryText: String,
+        explicitCrop: String? = null,
+        attachedImagePath: String? = null,
+        asrLatencyMs: Long? = null
+    ): Result<VoiceAnswerDto> = askQuestion(
+        queryText = queryText,
+        explicitCrop = explicitCrop,
+        attachedImagePath = attachedImagePath,
+        asrLatencyMs = asrLatencyMs
+    )
 
     // Voice Query Online / Offline Fallback with Auto-History and Multi-turn Context
     suspend fun askQuestion(
@@ -442,6 +763,18 @@ class BolKisanRepository(private val context: Context) {
         val detectedCrop = explicitCrop
             ?: detectCropFromText(queryText)
             ?: _historyFlow.value.lastOrNull { it.crop.isNotBlank() }?.crop
+
+        // If an image is attached, route directly to askQuestionWithAttachment to run on-device crop vision!
+        if (attachedImagePath != null) {
+            val imageFile = File(attachedImagePath)
+            if (imageFile.exists() && imageFile.canRead()) {
+                return@withContext askQuestionWithAttachment(
+                    queryText = queryText,
+                    photoFile = imageFile,
+                    explicitCrop = explicitCrop ?: detectedCrop
+                )
+            }
+        }
 
         // Try Online FastAPI with CIBRC / RAG and Multi-turn History if authenticated and online
         val token = currentToken
@@ -455,13 +788,18 @@ class BolKisanRepository(private val context: Context) {
                     )
                 }
 
+                val farmerLoc = getFarmerLocation()
                 val res = api.submitVoiceQuery(
                     token = "Bearer $token",
                     query = VoiceQueryDto(
                         queryText = queryText,
                         language = currentLanguage,
                         cropName = explicitCrop ?: detectedCrop,
-                        conversationHistory = historyPayload
+                        conversationHistory = historyPayload,
+                        latitude = farmerLoc.latitude,
+                        longitude = farmerLoc.longitude,
+                        district = farmerLoc.district,
+                        state = farmerLoc.state
                     )
                 )
                 if (res.isSuccessful && res.body() != null) {
@@ -1124,57 +1462,6 @@ class BolKisanRepository(private val context: Context) {
         if (diagResult.isSuccess) {
             val diag = diagResult.getOrNull()!!
 
-            // CASE 2: Offline / Pending Image Flow
-            if (diag.status == "offline_queued") {
-                val localizedNotice = when (currentLanguage) {
-                    "te" -> "మీ పంట ఫోటో భద్రపరచబడింది. ఇంటర్నెట్ కనెక్షన్ పునరుద్ధరించబడే వరకు చిత్ర విశ్లేషణ పెండింగ్‌లో ఉంది."
-                    "hi" -> "आपकी फसल का फोटो सुरक्षित कर लिया गया है। इंटरनेट कनेक्टिविटी बहाल होने तक फोटो विश्लेषण लंबित है।"
-                    else -> "Your photograph has been saved. Image analysis is pending until internet connectivity returns."
-                }
-                val syncStatusLine = when (currentLanguage) {
-                    "te" -> "\n• టికెట్ సంఖ్య: ${diag.ticketNumber}\n• సమకాలీకరణ స్థితి: అవుట్‌బాక్స్ పెండింగ్ (ఆఫ్‌లైన్ నిల్వ)"
-                    "hi" -> "\n• टिकट संख्या: ${diag.ticketNumber}\n• सिंक स्थिति: आउटबॉक्स लंबित (ऑफ़लाइन सुरक्षित)"
-                    else -> "\n• Ticket ID: ${diag.ticketNumber}\n• Sync Status: Outbox Pending (Offline Queued)"
-                }
-                val fullText = "$localizedNotice$syncStatusLine"
-                val resolvedCropName = diag.cropName ?: when (currentLanguage) {
-                    "te" -> "వ్యాధి గుర్తింపు పెండింగ్"
-                    "hi" -> "पहचान लंबित"
-                    else -> "Pending Identification"
-                }
-
-                val answerDto = VoiceAnswerDto(
-                    status = "offline_queued",
-                    isSafe = true,
-                    responseText = fullText,
-                    ticketNumber = diag.ticketNumber,
-                    ticketId = diag.ticketNumber,
-                    citations = emptyList(),
-                    warnings = listOf("Multimodal vision pending internet connectivity."),
-                    cropIdentified = resolvedCropName,
-                    cropSource = "pending",
-                    followUpSuggestions = emptyList()
-                )
-
-                addHistoryItem(
-                    VoiceHistoryItem(
-                        id = diag.ticketNumber ?: UUID.randomUUID().toString(),
-                        query = if (queryText.isBlank()) "Attached Photo Diagnosis ($resolvedCropName)" else queryText,
-                        crop = resolvedCropName,
-                        answer = fullText,
-                        isSafe = true,
-                        citations = emptyList(),
-                        attachedImagePath = photoFile.absolutePath,
-                        followUpSuggestions = emptyList(),
-                        origin = "offline_queued",
-                        ticketId = diag.ticketNumber
-                    )
-                )
-
-                return@withContext Result.success(answerDto)
-            }
-
-            // CASE 1: Online Multimodal Diagnosis Success
             val (formattedResponse, resolvedCropName) = formatDiagnosisResponseStatic(diag, currentLanguage, cropHint)
 
             val followUps = when (currentLanguage) {
@@ -1198,22 +1485,28 @@ class BolKisanRepository(private val context: Context) {
             val answerCitations = if (!diag.citations.isNullOrEmpty()) {
                 diag.citations
             } else {
-                listOf("ICAR Plant Pathology Guidelines 2024", "CIBRC Approved Disease Management Schedule")
+                listOf("ICAR & CIBRC Certified Agricultural Guidelines")
             }
 
+            val isOnlineNow = isOnline.value && NetworkObserver.isNetworkAvailable(context)
+            val originType = if (isOnlineNow) "online" else "offline_vision"
+
             val answerDto = VoiceAnswerDto(
-                status = diag.status ?: "answered_disease_diagnosis",
+                status = diag.status ?: "diagnosed",
                 isSafe = diag.isSafe,
                 responseText = formattedResponse,
+                ticketNumber = diag.ticketNumber,
+                ticketId = diag.ticketNumber,
                 citations = answerCitations,
-                warnings = listOf("CIBRC & ICAR Certified Diagnostic Protocol"),
+                warnings = emptyList(),
                 cropIdentified = resolvedCropName,
-                cropSource = "detected",
+                cropSource = if (isOnlineNow) "gemini_vision" else "on_device_vision",
                 followUpSuggestions = followUps
             )
 
             addHistoryItem(
                 VoiceHistoryItem(
+                    id = diag.ticketNumber ?: UUID.randomUUID().toString(),
                     query = if (queryText.isBlank()) "Attached Photo Diagnosis ($resolvedCropName)" else queryText,
                     crop = resolvedCropName,
                     answer = formattedResponse,
@@ -1221,78 +1514,19 @@ class BolKisanRepository(private val context: Context) {
                     citations = answerCitations,
                     attachedImagePath = photoFile.absolutePath,
                     followUpSuggestions = followUps,
-                    origin = "online"
+                    origin = originType,
+                    ticketId = diag.ticketNumber
                 )
             )
 
             Result.success(answerDto)
         } else {
-            // Online call failed unexpectedly: guarantee fallback to offline outbox queue
-            val ticketId = "TKT-DIAG-${UUID.randomUUID().toString().take(8).uppercase()}"
-            val permanentDir = File(context.filesDir, "disease_diagnoses").apply { mkdirs() }
-            val permanentFile = File(permanentDir, "diag_${System.currentTimeMillis()}_${photoFile.name}")
-            photoFile.copyTo(permanentFile, overwrite = true)
-
-            val fallbackCrop = if (cropHint.isNotBlank() && cropHint != "Pending Identification") cropHint else "Pending Identification"
-
-            dao.enqueuePendingSyncTicket(
-                PendingSyncTicketEntity(
-                    localId = ticketId,
-                    queryText = if (queryText.isNotBlank()) queryText else "Disease diagnosis photo",
-                    cropName = fallbackCrop,
-                    audioPath = null,
-                    imagePath = permanentFile.absolutePath,
-                    timestamp = System.currentTimeMillis(),
-                    isSynced = false
-                )
-            )
-            SyncWorker.enqueue(context)
-
-            val localizedNotice = when (currentLanguage) {
-                "te" -> "మీ పంట ఫోటో భద్రపరచబడింది. ఇంటర్నెట్ కనెక్షన్ పునరుద్ధరించబడే వరకు చిత్ర విశ్లేషణ పెండింగ్‌లో ఉంది."
-                "hi" -> "आपकी फसल का फोटो सुरक्षित कर लिया गया है। इंटरनेट कनेक्टिविटी बहाल होने तक फोटो विश्लेषण लंबित है।"
-                else -> "Your photograph has been saved. Image analysis is pending until internet connectivity returns."
+            val errorMsg = when (currentLanguage) {
+                "te" -> "చిత్ర విశ్లేషణ పూర్తి కాలేదు. దయచేసి స్పష్టమైన ఫోటోతో మళ్లీ ప్రయత్నించండి."
+                "hi" -> "चित्र विश्लेषण पूरा नहीं हो सका। कृपया स्पष्ट तस्वीर के साथ पुनः प्रयास करें।"
+                else -> "Image analysis could not be completed. Please retry with a clear photo."
             }
-            val syncStatusLine = when (currentLanguage) {
-                "te" -> "\n• టికెట్ సంఖ్య: $ticketId\n• సమకాలీకరణ స్థితి: అవుట్‌బాక్స్ పెండింగ్ (ఆఫ్‌లైన్ నిల్వ)"
-                "hi" -> "\n• टिकट संख्या: $ticketId\n• सिंक स्थिति: आउटबॉक्स लंबित (ऑफ़लाइन सुरक्षित)"
-                else -> "\n• Ticket ID: $ticketId\n• Sync Status: Outbox Pending (Offline Queued)"
-            }
-            val pendingCropName = when (currentLanguage) {
-                "te" -> "వ్యాధి గుర్తింపు పెండింగ్"
-                "hi" -> "पहचान लंबित"
-                else -> "Pending Identification"
-            }
-            val fullText = "$localizedNotice$syncStatusLine"
-
-            val fallbackDto = VoiceAnswerDto(
-                status = "offline_queued",
-                isSafe = true,
-                responseText = fullText,
-                ticketNumber = ticketId,
-                ticketId = ticketId,
-                citations = emptyList(),
-                cropIdentified = pendingCropName,
-                cropSource = "pending",
-                followUpSuggestions = emptyList()
-            )
-
-            addHistoryItem(
-                VoiceHistoryItem(
-                    id = ticketId,
-                    query = if (queryText.isBlank()) "Attached Photo Diagnosis ($pendingCropName)" else queryText,
-                    crop = pendingCropName,
-                    answer = fullText,
-                    isSafe = true,
-                    citations = emptyList(),
-                    attachedImagePath = photoFile.absolutePath,
-                    followUpSuggestions = emptyList(),
-                    origin = "offline_queued",
-                    ticketId = ticketId
-                )
-            )
-
-            Result.success(fallbackDto)
+            Result.failure(Exception(errorMsg))
         }
     }
 
@@ -1332,7 +1566,21 @@ class BolKisanRepository(private val context: Context) {
                 if (response.isSuccessful && response.body() != null) {
                     _isServerReachable.value = true
                     _isGeminiVisionAvailable.value = true
-                    return@withContext Result.success(response.body()!!)
+                    val onlineDto = response.body()!!
+                    val safety = com.bolkisan.farmer.domain.OfflineSafetyGate.validateResponse(
+                        query = farmerNotes.ifBlank { onlineDto.diseaseName },
+                        responseText = onlineDto.treatment ?: onlineDto.farmerExplanation ?: "",
+                        retrievedContext = onlineDto.treatment ?: "",
+                        crop = onlineDto.cropName ?: cleanCrop,
+                        language = currentLanguage
+                    )
+                    return@withContext Result.success(
+                        onlineDto.copy(
+                            mode = com.bolkisan.farmer.domain.vision.VisionModeIndicator.ONLINE_VISION.label,
+                            isSafe = safety.isSafe,
+                            requiresOfficer = onlineDto.requiresOfficer || safety.needsEscalation
+                        )
+                    )
                 }
             } catch (e: Exception) {
                 // Online request failed, smoothly drop into offline persistence
@@ -1340,79 +1588,73 @@ class BolKisanRepository(private val context: Context) {
             }
         }
 
-        // OFFLINE FLOW (CASE 2):
-        // 1. Save image permanently in app's internal files directory
-        val permanentDir = File(context.filesDir, "disease_diagnoses").apply { mkdirs() }
-        val permanentFile = File(permanentDir, "diag_${System.currentTimeMillis()}_${imageFile.name}")
-        imageFile.copyTo(permanentFile, overwrite = true)
+        // ----------------------------------------------------
+        // TRUE OFFLINE CROP IMAGE ANALYSIS PIPELINE (Phase 3)
+        // Zero cloud dependencies, zero delayed queuing.
+        // Runs on-device computer vision directly on device in Airplane Mode.
+        // ----------------------------------------------------
+        try {
+            val visionEngine = com.bolkisan.farmer.domain.vision.OnDeviceCropVisionEngine.getInstance(context)
+            val cleanCropHint = if (cropName == "Pending Identification" || 
+                cropName == "వ్యాధి గుర్తింపు పెండింగ్" || 
+                cropName == "पहचान लंबित" || 
+                cropName == "None" ||
+                cropName == "Unspecified" ||
+                cropName.startsWith("TKT-")) "" else cropName
 
-        // 2. Enqueue ticket in Room pending_sync_tickets
-        val ticketId = "TKT-DIAG-${UUID.randomUUID().toString().take(8).uppercase()}"
-        val canonical = if (cropName.isNotBlank() && cropName != "None" && cropName != "Unspecified" && 
-            cropName != "Pending Identification" && cropName != "వ్యాధి గుర్తింపు పెండింగ్" && cropName != "पहचान लंबित") {
-            canonicalCropName(cropName)
-        } else ""
-        val effectiveCropForTicket = if (canonical.isNotBlank()) canonical else "Pending Identification"
-
-        val pendingTicket = PendingSyncTicketEntity(
-            localId = ticketId,
-            queryText = if (farmerNotes.isNotBlank()) farmerNotes else "Disease diagnosis image for: $effectiveCropForTicket",
-            cropName = effectiveCropForTicket,
-            audioPath = null,
-            imagePath = permanentFile.absolutePath,
-            timestamp = System.currentTimeMillis(),
-            isSynced = false
-        )
-        dao.enqueuePendingSyncTicket(pendingTicket)
-
-        // 3. Schedule WorkManager for background sync
-        SyncWorker.enqueue(context)
-
-        // 4. Strict Offline/Pending Image Flow (CASE 2):
-        // When an image analysis cannot be completed online (network unavailable, server unreachable, or vision unavailable):
-        // - DO NOT query offline_knowledge or invent a crop or disease!
-        // - DO NOT attach any treatment, prevention, or agricultural recommendation!
-        // - In DiseaseDiagnosisDto and VoiceAnswerDto:
-        //   - status = "offline_queued"
-        //   - Display ONLY: "Your photograph has been saved. Image analysis is pending until internet connectivity returns."
-        //   - Show Ticket ID and sync status.
-        //   - Never invent crop or disease; if unknown, set cropName = "Pending Identification" / "వ్యాధి గుర్తింపు పెండింగ్".
-        //   - treatment = null, prevention = null, citations = emptyList().
-        val localizedPendingCrop = when (currentLanguage) {
-            "te" -> if (canonical.isNotBlank()) localizedCropName(canonical, "te") else "వ్యాధి గుర్తింపు పెండింగ్"
-            "hi" -> if (canonical.isNotBlank()) localizedCropName(canonical, "hi") else "पहचान लंबित"
-            else -> if (canonical.isNotBlank()) canonical else "Pending Identification"
+            val visionResult = visionEngine.analyzeCropImage(
+                imageFile = imageFile,
+                cropHint = cleanCropHint,
+                farmerNotes = farmerNotes,
+                language = currentLanguage,
+                knowledgeDao = dao
+            )
+            val diagDto = visionResult.diagnosisDto
+            if (diagDto.status == "offline_vision_unavailable") {
+                val ticketId = diagDto.ticketNumber ?: "PEND-${java.util.UUID.randomUUID().toString().take(6).uppercase()}"
+                val persistentFile = File(context.filesDir, "outbox_photos").apply { mkdirs() }
+                    .let { dir -> File(dir, "${ticketId}_${imageFile.name}") }
+                try {
+                    imageFile.copyTo(persistentFile, overwrite = true)
+                    dao.enqueuePendingSyncTicket(
+                        com.bolkisan.farmer.data.local.entities.PendingSyncTicketEntity(
+                            localId = ticketId,
+                            queryText = farmerNotes.ifBlank { "Offline photograph queued for analysis ($plantPart)" },
+                            cropName = cleanCropHint.ifBlank { "Pending Identification" },
+                            imagePath = persistentFile.absolutePath,
+                            language = currentLanguage,
+                            syncStatus = "IMAGE_ANALYSIS_PENDING"
+                        )
+                    )
+                } catch (qErr: Exception) {
+                    Log.w("BolKisanRepo", "Failed to queue offline photo: ${qErr.message}")
+                }
+                return@withContext Result.success(
+                    diagDto.copy(
+                        mode = com.bolkisan.farmer.domain.vision.VisionModeIndicator.IMAGE_ANALYSIS_PENDING.label,
+                        isOfflineSyncPending = true,
+                        ticketNumber = ticketId
+                    )
+                )
+            }
+            Log.i("BolKisanRepo", "On-Device Crop Vision completed in ${visionResult.totalLatencyMs}ms: status=${diagDto.status}, condition=${diagDto.diseaseName}, mode=${diagDto.mode}")
+            Result.success(diagDto)
+        } catch (t: Throwable) {
+            Log.e("BolKisanRepo", "On-device vision failed: ${t.message}", t)
+            val fallbackDto = DiseaseDiagnosisDto(
+                status = "uncertain",
+                diseaseName = "Uncertain Diagnosis",
+                cropName = cropName.ifBlank { "Unspecified" },
+                confidence = 0.2,
+                severity = "LOW",
+                farmerExplanation = when (currentLanguage) {
+                    "te" -> "చిత్ర విశ్లేషణలో లోపం ఏర్పడింది. దయచేసి స్పష్టమైన ఫోటోను తిరిగి తీయండి."
+                    "hi" -> "चित्र विश्लेषण में त्रुटि हुई। कृपया पुनः स्पष्ट चित्र लें।"
+                    else -> "Unable to process leaf image. Please capture a clear leaf photo."
+                }
+            )
+            Result.success(fallbackDto)
         }
-
-        val localizedNotice = when (currentLanguage) {
-            "te" -> "మీ పంట ఫోటో భద్రపరచబడింది. ఇంటర్నెట్ కనెక్షన్ పునరుద్ధరించబడే వరకు చిత్ర విశ్లేషణ పెండింగ్‌లో ఉంది."
-            "hi" -> "आपकी फसल का फोटो सुरक्षित कर लिया गया है। इंटरनेट कनेक्टिविटी बहाल होने तक फोटो विश्लेषण लंबित है।"
-            else -> "Your photograph has been saved. Image analysis is pending until internet connectivity returns."
-        }
-
-        val syncStatusText = when (currentLanguage) {
-            "te" -> "టికెట్ ID: $ticketId\nసమకాలీకరణ స్థితి: అవుట్‌బాక్స్ పెండింగ్ (ఆఫ్‌లైన్ నిల్వ)"
-            "hi" -> "टिकट ID: $ticketId\nसिंक स्थिति: आउटबॉक्स लंबित (ऑफ़लाइन सुरक्षित)"
-            else -> "Ticket ID: $ticketId\nSync Status: Outbox Pending (Offline Queued)"
-        }
-
-        val diagnosisDto = DiseaseDiagnosisDto(
-            status = "offline_queued",
-            diseaseName = localizedPendingCrop,
-            cropName = localizedPendingCrop,
-            confidence = null,
-            severity = null,
-            symptoms = "$localizedNotice\n\n$syncStatusText",
-            treatment = null,
-            prevention = null,
-            citations = emptyList(),
-            isSafe = true,
-            ticketNumber = ticketId,
-            isOfflineSyncPending = true,
-            message = localizedNotice
-        )
-
-        Result.success(diagnosisDto)
     }
 
     // Fetch Tickets
@@ -1459,6 +1701,19 @@ class BolKisanRepository(private val context: Context) {
                 val remoteTickets = res.body()!!
                 val remoteNumbers = remoteTickets.map { it.ticketNumber }.toSet()
                 val remoteReasons = remoteTickets.map { it.reason }.toSet()
+
+                // Update local conversation history with remote officer responses
+                for (remote in remoteTickets) {
+                    val resp = remote.officerResponse ?: remote.resolutionPrescription
+                    if (!resp.isNullOrBlank()) {
+                        updateHistoryEscalation(
+                            queryText = remote.transcript,
+                            ticketCode = remote.ticketNumber,
+                            status = if (remote.status.uppercase() in setOf("RESOLVED", "CLOSED")) "RESOLVED" else "OFFICER_REPLIED"
+                        )
+                    }
+                }
+
                 val unmergedLocal = localPending.filter { local ->
                     local.status == "PENDING_SYNC" &&
                     !remoteNumbers.contains(local.ticketNumber) &&
@@ -1720,10 +1975,16 @@ class BolKisanRepository(private val context: Context) {
                 val records = body.records
                 if (records.isNotEmpty()) {
                     val now = System.currentTimeMillis()
-                    val entities = records.map { it.toEntity(lastSyncedAt = now) }
-                    mandiDao.insertAll(entities)
-                    prefs.edit().putLong("last_mandi_sync_time", now).apply()
-                    Result.success(entities.size)
+                    // Filter out zero / invalid price records to ensure clean authentic data
+                    val validRecords = records.filter { it.modalPriceInr > 0 && it.minPriceInr > 0 && it.maxPriceInr > 0 }
+                    if (validRecords.isNotEmpty()) {
+                        val entities = validRecords.map { it.toEntity(lastSyncedAt = now) }
+                        mandiDao.insertAll(entities)
+                        prefs.edit().putLong("last_mandi_sync_time", now).apply()
+                        Result.success(entities.size)
+                    } else {
+                        Result.success(0)
+                    }
                 } else {
                     Result.success(0)
                 }
@@ -1733,6 +1994,88 @@ class BolKisanRepository(private val context: Context) {
         } catch (e: Exception) {
             // Preserve existing offline cache intact when network fails
             Result.failure(e)
+        }
+    }
+
+    // Location-Based Nearby Mandi Synchronization & Querying
+    suspend fun syncNearbyMarketPrices(
+        latitude: Double,
+        longitude: Double,
+        radiusKm: Double = 100.0,
+        commodity: String? = null,
+        sortBy: String = "distance"
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val response = api.getNearbyMarketPrices(
+                latitude = latitude,
+                longitude = longitude,
+                radiusKm = radiusKm,
+                commodity = commodity?.takeIf { it.isNotBlank() },
+                sortBy = sortBy,
+                limit = 100
+            )
+            if (response.isSuccessful && response.body() != null) {
+                val body = response.body()!!
+                val records = body.records
+                if (records.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    // Filter out zero / invalid price records to ensure clean authentic data
+                    val validRecords = records.filter { it.modalPriceInr > 0 && it.minPriceInr > 0 && it.maxPriceInr > 0 }
+                    if (validRecords.isNotEmpty()) {
+                        val entities = validRecords.map { it.toEntity(lastSyncedAt = now) }
+                        mandiDao.insertAll(entities)
+                        prefs.edit().putLong("last_mandi_sync_time", now).apply()
+                        Result.success(entities.size)
+                    } else {
+                        Result.success(0)
+                    }
+                } else {
+                    Result.success(0)
+                }
+            } else {
+                Result.failure(Exception("Nearby mandi query failed with HTTP ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            // Keep offline cache intact
+            Result.failure(e)
+        }
+    }
+
+    fun getNearbyOfflineMarketPrices(
+        latitude: Double,
+        longitude: Double,
+        commodity: String? = null,
+        sortBy: String = "distance"
+    ): Flow<List<MandiPriceWithDistance>> {
+        return mandiDao.getFilteredPrices(
+            commodity = commodity?.takeIf { it.isNotBlank() }
+        ).map { entities ->
+            val listWithDist = entities.map { entity ->
+                val coords = LocationHelper.getMandiCoordinates(entity)
+                val dist = LocationHelper.calculateHaversineDistance(
+                    latitude, longitude, coords.first, coords.second
+                )
+                MandiPriceWithDistance(
+                    entity = entity,
+                    distanceKm = dist,
+                    isEstimatedDistance = (entity.latitude == null)
+                )
+            }
+
+            when (sortBy) {
+                "price_desc" -> listWithDist.sortedWith(
+                    compareByDescending<MandiPriceWithDistance> { it.entity.modalPrice }
+                        .thenBy { it.distanceKm }
+                )
+                "price_asc" -> listWithDist.sortedWith(
+                    compareBy<MandiPriceWithDistance> { it.entity.modalPrice }
+                        .thenBy { it.distanceKm }
+                )
+                else -> listWithDist.sortedWith(
+                    compareBy<MandiPriceWithDistance> { it.distanceKm }
+                        .thenByDescending { it.entity.modalPrice }
+                )
+            }
         }
     }
 
@@ -1771,6 +2114,8 @@ class BolKisanRepository(private val context: Context) {
     suspend fun seedOfflineKnowledgeIfEmpty() = withContext(Dispatchers.IO) {
         KnowledgePrepopulator.seedDatabase(dao)
         MandiPrepopulator.seedMandiPricesIfEmpty(mandiDao)
+        // Purge any legacy 0-price records from local DB
+        mandiDao.deleteInvalidPrices()
     }
 
     /**
@@ -1815,6 +2160,43 @@ class BolKisanRepository(private val context: Context) {
         @Volatile
         var activeInstance: BolKisanRepository? = null
 
+        fun updateHistoryEscalationStatic(
+            context: Context,
+            queryText: String,
+            ticketCode: String,
+            status: String
+        ) {
+            val inst = activeInstance
+            if (inst != null) {
+                inst.updateHistoryEscalation(queryText, ticketCode, status)
+                return
+            }
+
+            // Direct fallback to SharedPreferences if repository instance is not loaded in memory
+            try {
+                val prefs = context.getSharedPreferences("bolkisan_prefs", Context.MODE_PRIVATE)
+                val json = prefs.getString("voice_history", "[]") ?: "[]"
+                val type = object : TypeToken<List<VoiceHistoryItem>>() {}.type
+                val rawList: List<VoiceHistoryItem>? = Gson().fromJson(json, type)
+                if (!rawList.isNullOrEmpty()) {
+                    val updatedList = rawList.map { item ->
+                        if (item.query.equals(queryText, ignoreCase = true) || item.ticketId == ticketCode || item.id == ticketCode) {
+                            item.copy(
+                                ticketId = ticketCode,
+                                escalationStatus = status,
+                                origin = "escalated"
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                    prefs.edit().putString("voice_history", Gson().toJson(updatedList)).apply()
+                }
+            } catch (e: Exception) {
+                Log.w("BolKisanRepo", "updateHistoryEscalationStatic failed: ${e.message}")
+            }
+        }
+
         fun formatDiagnosisResponseStatic(
             diag: DiseaseDiagnosisDto,
             language: String,
@@ -1858,6 +2240,16 @@ class BolKisanRepository(private val context: Context) {
                         "te" -> "🔍 అనుమానిత లక్షణాలు (${resolvedCropName}):\n• సమస్య: ${diag.diseaseName}\n• పరిశీలన: ${diag.symptoms}\n• మార్గదర్శకం: ${diag.treatment}\n• మండల వ్యవసాయ అధికారి (MAO) టికెట్ సంఖ్య: ${diag.ticketNumber ?: fallbackTicket}"
                         "hi" -> "🔍 संदिग्ध लक्षण (${resolvedCropName}):\n• समस्या: ${diag.diseaseName}\n• निरीक्षण: ${diag.symptoms}\n• सलाह: ${diag.treatment}\n• कृषि अधिकारी (MAO) टिकट संख्या: ${diag.ticketNumber ?: fallbackTicket}"
                         else -> "🔍 Suspected Pathology (${resolvedCropName}):\n• Diagnosis: ${diag.diseaseName}\n• Observations: ${diag.symptoms}\n• Guidance: ${diag.treatment}\n• Agricultural Officer Inspection Ticket: ${diag.ticketNumber ?: fallbackTicket}"
+                    }
+                    if (!com.bolkisan.farmer.domain.OfflineKnowledgeFormatter.hasCitationBox(body)) {
+                        "$body\n\n$citationBox"
+                    } else body
+                }
+                "uncertain" -> {
+                    val body = diag.farmerExplanation ?: when (language) {
+                        "te" -> "🔍 వ్యాధి లక్షణాలు స్పష్టంగా నిర్ధారించబడలేదు. దయచేసి వ్యాధి సోకిన ఆకును దగ్గరగా ఉంచి మరియొక స్పష్టమైన ఫోటో తీయండి, లేదా వ్యవసాయ అధికారిని సంప్రదించండి."
+                        "hi" -> "🔍 इस चित्र से रोग के लक्षणों की पुष्टि निश्चित रूप से नहीं हो सकी। कृपया प्रभावित पत्ती का अधिक स्पष्ट चित्र लें या कृषि अधिकारी से सलाह लें।"
+                        else -> "🔍 Visual symptoms could not be diagnosed with certainty. Please provide a closer, clearer leaf photograph or consult your Agricultural Extension Officer."
                     }
                     if (!com.bolkisan.farmer.domain.OfflineKnowledgeFormatter.hasCitationBox(body)) {
                         "$body\n\n$citationBox"

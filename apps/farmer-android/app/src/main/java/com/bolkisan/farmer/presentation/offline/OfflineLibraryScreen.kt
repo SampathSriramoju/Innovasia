@@ -31,6 +31,8 @@ import com.bolkisan.farmer.domain.EdgeRuntime
 import com.bolkisan.farmer.domain.OfflineInferenceEngine
 import com.bolkisan.farmer.domain.OfflineModelManager
 import com.bolkisan.farmer.domain.OfflineModelStatus
+import com.bolkisan.farmer.domain.asr.AsrModelInstallStatus
+import com.bolkisan.farmer.domain.asr.IndicOfflineAsrManager
 import com.bolkisan.farmer.presentation.common.NetworkStatusBar
 import com.bolkisan.farmer.presentation.common.appStrings
 import com.bolkisan.farmer.presentation.common.canonicalCropName
@@ -71,6 +73,14 @@ fun OfflineLibraryScreen(
     var testResult by remember { mutableStateOf<String?>(null) }
     var selectedCropFilter by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
+
+    // Indic ASR State Observers (English offline system speech pack)
+    val englishAsrStatus by IndicOfflineAsrManager.englishStatus.collectAsState()
+    val asrProgressMap by IndicOfflineAsrManager.downloadProgressMap.collectAsState()
+
+    LaunchedEffect(Unit) {
+        IndicOfflineAsrManager.checkAllModels(context)
+    }
 
     // File picker launcher for genuine .litertlm offline bundle import
     val importLauncher = rememberLauncherForActivityResult(
@@ -521,6 +531,400 @@ fun OfflineLibraryScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // On-Device Multimodal Vision Model Card (SmolVLM2-500M)
+            val visionStatus by com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.visionModelStatus.collectAsState()
+            val visionProgress by com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.downloadProgress.collectAsState()
+            val visionMessage by com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.statusMessage.collectAsState()
+            val visionStorage = remember(visionStatus) {
+                com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.getStorageInfo(context)
+            }
+            val visionImportLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.GetContent()
+            ) { uri ->
+                uri?.let {
+                    coroutineScope.launch {
+                        try {
+                            context.contentResolver.openInputStream(it)?.use { stream ->
+                                com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.importVisionModelFromStream(context, stream)
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, SproutBorder, RoundedCornerShape(18.dp)),
+                colors = CardDefaults.cardColors(containerColor = CardWhite)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.CameraAlt,
+                                contentDescription = "Offline Vision VLM",
+                                tint = ForestGreenPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Offline Vision (SmolVLM2-500M)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = DarkEarthFg
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (visionStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.READY) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                        ) {
+                            Text(
+                                text = visionStatus.name,
+                                color = if (visionStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.READY) ForestGreenPrimary else Color(0xFF92400E),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Size: 346 MB • Free Storage: ${visionStorage.freeStorageBytes / (1024 * 1024)} MB • RAM: ${visionStorage.totalRamGb} GB",
+                        fontSize = 11.sp,
+                        color = MutedSlate
+                    )
+                    Text(
+                        text = visionMessage,
+                        fontSize = 11.sp,
+                        color = DarkEarthFg,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    if (visionStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.DOWNLOADING ||
+                        visionStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.VERIFYING
+                    ) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = visionProgress,
+                            modifier = Modifier.fillMaxWidth(),
+                            color = ForestGreenPrimary
+                        )
+                    } else if (visionStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.READY) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.deleteVisionModel(context)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Remove Offline Vision Model", fontSize = 12.sp)
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.downloadVisionModel(context)
+                                    }
+                                },
+                                enabled = visionStorage.hardwareEligible,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreenPrimary)
+                            ) {
+                                Text("Download (346 MB)", fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { visionImportLauncher.launch("*/*") },
+                                modifier = Modifier.weight(0.8f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Import File", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // OFFLINE VOICE AI Diagnostic & 8-Component Unified Model Manager (Phases 5 & 7)
+            val unifiedComponents by com.bolkisan.farmer.domain.UnifiedOfflineModelManager.components.collectAsState()
+            var wifiOnlyPref by remember { mutableStateOf(com.bolkisan.farmer.domain.UnifiedOfflineModelManager.preferWifiOnly) }
+            var voiceDiagOutput by remember { mutableStateOf<String?>(null) }
+            var isTestingVoice by remember { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                com.bolkisan.farmer.domain.UnifiedOfflineModelManager.refreshAllStates(context)
+            }
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, SproutBorder, RoundedCornerShape(18.dp)),
+                colors = CardDefaults.cardColors(containerColor = CardWhite)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Mic,
+                                contentDescription = null,
+                                tint = ForestGreenPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "OFFLINE VOICE AI",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestGreenPrimary
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Wi-Fi Only", fontSize = 10.sp, color = MutedSlate)
+                            Switch(
+                                checked = wifiOnlyPref,
+                                onCheckedChange = {
+                                    wifiOnlyPref = it
+                                    com.bolkisan.farmer.domain.UnifiedOfflineModelManager.preferWifiOnly = it
+                                },
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Live Diagnostic Summary (Never hardcoded)
+                    val statusById = unifiedComponents.associateBy { it.id }
+                    fun diagLabel(id: com.bolkisan.farmer.domain.OfflineComponentId): String {
+                        val st = statusById[id]?.status
+                        return if (st == com.bolkisan.farmer.domain.ComponentInstallStatus.READY) "READY" else "NOT INSTALLED"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MintCreamBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("Text AI: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.TEXT_AI_QWEN3)}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = DarkEarthFg)
+                            Text("Telugu ASR: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.ASR_TELUGU)}", fontSize = 11.sp, color = DarkEarthFg)
+                            Text("Hindi ASR: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.ASR_HINDI)}", fontSize = 11.sp, color = DarkEarthFg)
+                            Text("English ASR: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.ASR_ENGLISH)}", fontSize = 11.sp, color = DarkEarthFg)
+                            Text("Telugu TTS: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.TTS_TELUGU)}", fontSize = 11.sp, color = DarkEarthFg)
+                            Text("Hindi TTS: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.TTS_HINDI)}", fontSize = 11.sp, color = DarkEarthFg)
+                            Text("English TTS: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.TTS_ENGLISH)}", fontSize = 11.sp, color = DarkEarthFg)
+                            Text("Offline Image Analysis: ${diagLabel(com.bolkisan.farmer.domain.OfflineComponentId.VISION_SMOLVLM2)}", fontSize = 11.sp, color = DarkEarthFg)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Primary Action: Download Required Models
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                val res = com.bolkisan.farmer.domain.UnifiedOfflineModelManager.downloadAllRequiredVoiceModels(context)
+                                voiceDiagOutput = if (res.isSuccess) {
+                                    "All required offline voice models installed & SHA-256 verified."
+                                } else {
+                                    "Download paused/failed: ${res.exceptionOrNull()?.message}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreenPrimary)
+                    ) {
+                        Text("Download Required Models", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Diagnostic Test Buttons (Phase 7)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            enabled = !isTestingVoice,
+                            onClick = {
+                                isTestingVoice = true
+                                voiceDiagOutput = "Recording 3s microphone sample via AudioRecord + sherpa-onnx..."
+                                coroutineScope.launch {
+                                    val asrRes = com.bolkisan.farmer.domain.asr.IndicOfflineAsrEngine.getInstance(context)
+                                        .recordAndTranscribeFromMic(currentLang, maxDurationMs = 3500L)
+                                    voiceDiagOutput = if (asrRes.errorMessage == null) {
+                                        "Mic ASR (${asrRes.languageCode}, ${asrRes.latencyMs}ms): \"${asrRes.transcript}\""
+                                    } else {
+                                        "Mic Test: ${asrRes.errorMessage}"
+                                    }
+                                    isTestingVoice = false
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) { Text("Test Microphone", fontSize = 11.sp) }
+
+                        OutlinedButton(
+                            enabled = !isTestingVoice,
+                            onClick = {
+                                isTestingVoice = true
+                                coroutineScope.launch {
+                                    val r = com.bolkisan.farmer.domain.voice.LocalOfflineTtsEngine.testVoice(context, "te")
+                                    voiceDiagOutput = if (r.success) "Telugu TTS OK (${r.firstAudioLatencyMs}ms, ${r.sampleRate}Hz)" else "Telugu TTS: ${r.errorMessage}"
+                                    isTestingVoice = false
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) { Text("Test Telugu Voice", fontSize = 11.sp) }
+
+                        OutlinedButton(
+                            enabled = !isTestingVoice,
+                            onClick = {
+                                isTestingVoice = true
+                                coroutineScope.launch {
+                                    val r = com.bolkisan.farmer.domain.voice.LocalOfflineTtsEngine.testVoice(context, "hi")
+                                    voiceDiagOutput = if (r.success) "Hindi TTS OK (${r.firstAudioLatencyMs}ms, ${r.sampleRate}Hz)" else "Hindi TTS: ${r.errorMessage}"
+                                    isTestingVoice = false
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) { Text("Test Hindi Voice", fontSize = 11.sp) }
+
+                        OutlinedButton(
+                            enabled = !isTestingVoice,
+                            onClick = {
+                                isTestingVoice = true
+                                coroutineScope.launch {
+                                    val r = com.bolkisan.farmer.domain.voice.LocalOfflineTtsEngine.testVoice(context, "en")
+                                    voiceDiagOutput = if (r.success) "English TTS OK (${r.firstAudioLatencyMs}ms, ${r.sampleRate}Hz)" else "English TTS: ${r.errorMessage}"
+                                    isTestingVoice = false
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) { Text("Test English Voice", fontSize = 11.sp) }
+
+                        OutlinedButton(
+                            enabled = !isTestingVoice,
+                            onClick = {
+                                isTestingVoice = true
+                                coroutineScope.launch {
+                                    val states = com.bolkisan.farmer.domain.UnifiedOfflineModelManager.refreshAllStates(context)
+                                    val readyCount = states.count { it.status == com.bolkisan.farmer.domain.ComponentInstallStatus.READY }
+                                    val ttsRes = com.bolkisan.farmer.domain.voice.LocalOfflineTtsEngine.testVoice(context, currentLang)
+                                    voiceDiagOutput = "Offline Voice Test: $readyCount/8 components READY. TTS(${currentLang}): ${if (ttsRes.success) "PASS (${ttsRes.firstAudioLatencyMs}ms)" else ttsRes.errorMessage}"
+                                    isTestingVoice = false
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) { Text("Run Offline Voice Test", fontSize = 11.sp) }
+                    }
+
+                    voiceDiagOutput?.let { out ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(out, fontSize = 11.sp, color = ForestGreenPrimary, fontWeight = FontWeight.Medium)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Individual 8-Component Status, Progress, Verification, Retry & Removal
+                    unifiedComponents.forEach { comp ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFF9FAFB),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(comp.displayName, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DarkEarthFg)
+                                        Text(
+                                            text = "Size: ${comp.sizeBytes / (1024 * 1024)} MB • ${comp.license} • ${if (comp.isVerified) "SHA-256 Verified" else "Not Verified"}",
+                                            fontSize = 10.sp,
+                                            color = MutedSlate
+                                        )
+                                    }
+                                    Text(
+                                        text = comp.status.name,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (comp.status == com.bolkisan.farmer.domain.ComponentInstallStatus.READY) ForestGreenPrimary else Color(0xFF92400E)
+                                    )
+                                }
+                                comp.errorMessage?.let { err ->
+                                    Text(err, fontSize = 10.sp, color = Color(0xFFDC2626), modifier = Modifier.padding(top = 2.dp))
+                                }
+                                if (comp.status == com.bolkisan.farmer.domain.ComponentInstallStatus.DOWNLOADING ||
+                                    comp.status == com.bolkisan.farmer.domain.ComponentInstallStatus.VERIFYING
+                                ) {
+                                    LinearProgressIndicator(
+                                        progress = comp.progress,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        color = ForestGreenPrimary
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (comp.status != com.bolkisan.farmer.domain.ComponentInstallStatus.READY) {
+                                            TextButton(
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        com.bolkisan.farmer.domain.UnifiedOfflineModelManager.downloadComponent(context, comp.id)
+                                                    }
+                                                }
+                                            ) {
+                                                Text(
+                                                    if (comp.status == com.bolkisan.farmer.domain.ComponentInstallStatus.FAILED) "Retry" else "Download",
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        } else {
+                                            TextButton(
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        com.bolkisan.farmer.domain.UnifiedOfflineModelManager.removeComponent(context, comp.id)
+                                                    }
+                                                }
+                                            ) {
+                                                Text("Remove", fontSize = 11.sp, color = Color(0xFFDC2626))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             // Crop Filter Chips
             Row(
                 modifier = Modifier
@@ -669,6 +1073,70 @@ fun OfflinePackageCard(crop: String, topic: String, content: String, citation: S
             Text(text = topic, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DarkEarthFg, modifier = Modifier.padding(top = 4.dp))
             Text(text = content, fontSize = 12.sp, color = MutedSlate, modifier = Modifier.padding(top = 4.dp), lineHeight = 17.sp)
             Text(text = strings.citation(citation), fontSize = 10.sp, color = HarvestGoldAccent, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+fun IndicAsrModelRow(
+    title: String,
+    subtitle: String,
+    status: AsrModelInstallStatus,
+    progress: Float,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkEarthFg)
+            Text(text = subtitle, fontSize = 10.sp, color = MutedSlate)
+
+            if (status == AsrModelInstallStatus.DOWNLOADING) {
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(0.9f).height(4.dp),
+                    color = ForestGreenPrimary
+                )
+            }
+        }
+
+        when (status) {
+            AsrModelInstallStatus.INSTALLED_LOCAL, AsrModelInstallStatus.INSTALLED_SYSTEM_ONDEVICE -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFDCFCE7)) {
+                        Text(
+                            text = "INSTALLED",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF166534),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = HazardRed, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            AsrModelInstallStatus.DOWNLOADING -> {
+                Text(text = "${(progress * 100).toInt()}%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ForestGreenPrimary)
+            }
+            else -> {
+                Button(
+                    onClick = onDownload,
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreenPrimary),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(30.dp)
+                ) {
+                    Text(text = "Download", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

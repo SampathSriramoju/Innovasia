@@ -5,6 +5,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,55 +25,63 @@ class NetworkObserver(private val context: Context) {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
 
-        connectivityManager.registerNetworkCallback(
-            request,
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    val caps = connectivityManager.getNetworkCapabilities(network)
-                    val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-                    val isValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-                    // Do NOT mark isOnline = true merely because Wi-Fi is connected without validated internet
-                    val connected = hasInternet && isValidated
-                    _isOnline.value = connected
-                    if (connected) {
-                        try {
-                            com.bolkisan.farmer.data.worker.SyncWorker.enqueue(context)
-                        } catch (_: Exception) {}
-                    }
-                }
-
-                override fun onLost(network: Network) {
-                    _isOnline.value = isNetworkAvailable(context)
-                }
-
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    networkCapabilities: NetworkCapabilities
-                ) {
-                    val isAirplaneMode = android.provider.Settings.Global.getInt(
-                        context.contentResolver,
-                        android.provider.Settings.Global.AIRPLANE_MODE_ON,
-                        0
-                    ) != 0
-
-                    if (isAirplaneMode) {
-                        _isOnline.value = false
-                        return
+        try {
+            connectivityManager.registerNetworkCallback(
+                request,
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        val caps = connectivityManager.getNetworkCapabilities(network)
+                        val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                        val isValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                        val connected = hasInternet && isValidated
+                        val wasOnline = _isOnline.value
+                        _isOnline.value = connected
+                        if (connected && !wasOnline) {
+                            CoroutineScope(Dispatchers.IO).launch {
+                                try {
+                                    com.bolkisan.farmer.data.worker.SyncWorker.enqueue(context)
+                                } catch (_: Exception) {}
+                            }
+                        }
                     }
 
-                    val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    val isValidated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    // Strict check: NET_CAPABILITY_VALIDATED along with NET_CAPABILITY_INTERNET
-                    val connected = hasInternet && isValidated
-                    _isOnline.value = connected
-                    if (connected) {
-                        try {
-                            com.bolkisan.farmer.data.worker.SyncWorker.enqueue(context)
-                        } catch (_: Exception) {}
+                    override fun onLost(network: Network) {
+                        _isOnline.value = isNetworkAvailable(context)
+                    }
+
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities
+                    ) {
+                        val isAirplaneMode = android.provider.Settings.Global.getInt(
+                            context.contentResolver,
+                            android.provider.Settings.Global.AIRPLANE_MODE_ON,
+                            0
+                        ) != 0
+
+                        if (isAirplaneMode) {
+                            _isOnline.value = false
+                            return
+                        }
+
+                        val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        val isValidated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        val connected = hasInternet && isValidated
+                        val wasOnline = _isOnline.value
+                        _isOnline.value = connected
+                        if (connected && !wasOnline) {
+                            CoroutineScope(Dispatchers.IO).launch {
+                                try {
+                                    com.bolkisan.farmer.data.worker.SyncWorker.enqueue(context)
+                                } catch (_: Exception) {}
+                            }
+                        }
                     }
                 }
-            }
-        )
+            )
+        } catch (e: Exception) {
+            android.util.Log.w("NetworkObserver", "registerNetworkCallback failed: ${e.message}")
+        }
     }
 
     companion object {
