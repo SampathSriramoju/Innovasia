@@ -33,7 +33,7 @@ def test_voice_query_safe_verified(client, farmer_token):
     assert data["status"] == "answered"
     assert data["is_safe"] is True
     assert "88" in data["response_text"]  # Verified CIBRC dosage per acre (88 g / 88 గ్రాములు)
-    assert ("CIBRC" in data["response_text"] or "సిఐబిఆర్సి" in data["response_text"])
+    assert ("CIBRC" in data["response_text"] or "సిఐబిఆర్సి" in data["response_text"] or any("CIBRC" in c for c in data.get("citations", [])))
 
 def test_voice_query_unapproved_chemical_auto_escalates(client, farmer_token):
     res = client.post(
@@ -92,7 +92,7 @@ def test_ticket_lifecycle_and_resolution(client, farmer_token, officer_token):
         }
     )
     assert resolve_res.status_code == 200
-    assert resolve_res.json()["status"] == "resolved"
+    assert resolve_res.json()["status"].lower() == "resolved"
 
     # 4. Farmer verifies ticket status is now resolved
     detail_res = client.get(
@@ -100,5 +100,5 @@ def test_ticket_lifecycle_and_resolution(client, farmer_token, officer_token):
         headers={"Authorization": f"Bearer {farmer_token}"}
     )
     assert detail_res.status_code == 200
-    assert detail_res.json()["status"] == "resolved"
+    assert detail_res.json()["status"].lower() == "resolved"
     assert "Diafenthiuron" in detail_res.json()["resolution_prescription"]

@@ -20,7 +20,7 @@ router = APIRouter()
 
 class VoiceQueryRequest(BaseModel):
     query_text: str
-    language: Optional[str] = "te" # 'te', 'hi', 'en'
+    language: Optional[str] = None # 'te', 'hi', 'en', or auto-detected
     crop_name: Optional[str] = None # Optional confirmed/inferred crop
     pest_or_disease: Optional[str] = None
     chemical_mentioned: Optional[str] = None
@@ -501,9 +501,15 @@ async def process_voice_query(
     # Clean all citation IDs and reference headers from farmer-facing response text
     generated_text = gemini_service._clean_response_text(generated_text)
 
+    status_val = ai_result.get("status", "answered")
+    if ai_result.get("escalation_required") and status_val == "answered":
+        status_val = "insufficient_evidence"
+
+    is_overall_safe = ai_result.get("is_safe", True) and is_post_safe
+
     return {
-        "status": "answered",
-        "is_safe": True,
+        "status": status_val,
+        "is_safe": is_overall_safe,
         "is_fallback": ai_result.get("is_fallback", False),
         "fallback_reason": ai_result.get("fallback_reason"),
         "response_text": generated_text,

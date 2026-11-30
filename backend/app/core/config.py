@@ -34,12 +34,9 @@ class Settings(BaseSettings):
 
     # AI & LLM
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_MODEL: str = "gemini-2.5-flash"
     GEMINI_TEMPERATURE: float = 0.1
-    GEMINI_MAX_OUTPUT_TOKENS: int = 1024
-
-    # Government Data APIs (data.gov.in)
-    DATA_GOV_IN_API_KEY: Optional[str] = None
+    GEMINI_MAX_OUTPUT_TOKENS: int = 2048
 
     # Speech Services
     BHASHINI_USER_ID: Optional[str] = None

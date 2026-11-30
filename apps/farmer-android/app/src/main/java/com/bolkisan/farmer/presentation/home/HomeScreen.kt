@@ -92,6 +92,7 @@ fun HomeScreen(
     val isOnline by repository.isOnline.collectAsState()
     val historyList by repository.historyFlow.collectAsState()
     val currentLang by repository.languageFlow.collectAsState()
+    val offlineModelStatus by com.bolkisan.farmer.domain.OfflineModelManager.modelStatus.collectAsState()
     val strings = remember(currentLang) { appStrings(currentLang) }
 
     var typedQuery by remember { mutableStateOf("") }
@@ -543,10 +544,18 @@ fun HomeScreen(
 
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = when (currentLang) {
-                                        "te" -> "ఏ పంట గురించైనా, తెగుళ్లు, ఎరువులు లేదా మార్కెట్ ధరల గురించి నేరుగా మైక్ నొక్కి మాట్లాడండి. ఆఫ్‌లైన్ లో కూడా Qwen3 మోడల్ ద్వారా సమాధానం లభిస్తుంది."
-                                        "hi" -> "फसल, कीट, खाद या मंडी भाव के बारे में नीचे माइक दबाकर सीधे बोलें। ऑफ़लाइन में भी Qwen3 AI मॉडल द्वारा उत्तर मिलेगा।"
-                                        else -> "Tap the microphone below to ask about crops, pests, fertilizers, or diseases. Runs fully offline using built-in Qwen3 SLM."
+                                    text = if (offlineModelStatus == com.bolkisan.farmer.domain.OfflineModelStatus.READY) {
+                                        when (currentLang) {
+                                            "te" -> "ఏ పంట గురించైనా, తెగుళ్లు, ఎరువులు లేదా మార్కెట్ ధరల గురించి నేరుగా మైక్ నొక్కి మాట్లాడండి. ఆఫ్‌లైన్ లో కూడా Qwen3 మోడల్ ద్వారా సమాధానం లభిస్తుంది."
+                                            "hi" -> "फसल, कीट, खाद या मंडी भाव के बारे में नीचे माइक दबाकर सीधे बोलें। ऑफ़लाइन में भी Qwen3 AI मॉडल द्वारा उत्तर मिलेगा।"
+                                            else -> "Tap the microphone below to ask about crops, pests, fertilizers, or diseases. Runs fully offline using built-in Qwen3 SLM."
+                                        }
+                                    } else {
+                                        when (currentLang) {
+                                            "te" -> "ఏ పంట గురించైనా, తెగుళ్లు, ఎరువులు లేదా మార్కెట్ ధరల గురించి నేరుగా మైక్ నొక్కి మాట్లాడండి. ఇంటర్నెట్ కనెక్షన్‌తో తక్షణ Gemini AI సలహా లభిస్తుంది."
+                                            "hi" -> "फसल, कीट, खाद या मंडी भाव के बारे में नीचे माइक दबाकर सीधे बोलें। इंटरनेट कनेक्शन के साथ तुरंत Gemini AI सलाह पाएं।"
+                                            else -> "Tap the microphone below to ask about crops, pests, fertilizers, or diseases with an active internet connection."
+                                        }
                                     },
                                     fontSize = 12.5.sp,
                                     lineHeight = 18.sp,
@@ -1190,11 +1199,17 @@ fun HomeScreen(
                             "hi" -> "तैयार • बोलने के लिए माइक दबाएं"
                             else -> "Ready • Tap mic to speak"
                         })
-                    } else {
+                    } else if (offlineModelStatus == com.bolkisan.farmer.domain.OfflineModelStatus.READY) {
                         Triple(Color(0xFFFEF3C7), Color(0xFF92400E), when (currentLang) {
                             "te" -> "ఆఫ్‌లైన్ SLM సిద్ధంగా ఉంది (ఇంటర్నెట్ అవసరం లేదు)"
                             "hi" -> "ऑफ़लाइन SLM तैयार (इंटरनेट रहित)"
                             else -> "Offline SLM Ready (Airplane mode active)"
+                        })
+                    } else {
+                        Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), when (currentLang) {
+                            "te" -> "ఇంటర్నెట్ కనెక్షన్ లేదు • ఆన్‌లైన్ AI కోసం ఇంటర్నెట్ అవసరం"
+                            "hi" -> "इंटरनेट कनेक्शन नहीं है • ऑनलाइन AI के लिए इंटरनेट आवश्यक"
+                            else -> "No internet connection • Internet required for online AI"
                         })
                     }
                     AssistantState.LISTENING -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), when (currentLang) {

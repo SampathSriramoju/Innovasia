@@ -61,13 +61,8 @@ class BolKisanApp : Application() {
                 android.util.Log.e("BolKisanApp", "Failed to seed offline knowledge: ${e.message}", e)
             }
 
-            // 3. Evaluate device hardware capabilities and offline subsystem readiness in background
-            try {
-                OfflineModelManager.refreshCapabilitiesAsync(this@BolKisanApp)
-                com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.refreshStatusAsync(this@BolKisanApp)
-            } catch (e: Exception) {
-                android.util.Log.e("BolKisanApp", "Failed to refresh offline capabilities: ${e.message}", e)
-            }
+            // 3. Offline AI models are NOT initialized at startup to keep launch fast and memory low.
+            //    Capabilities are checked lazily only if the user opens offline model settings.
 
             // 4. Enqueue background sync workers off the main thread
             try {

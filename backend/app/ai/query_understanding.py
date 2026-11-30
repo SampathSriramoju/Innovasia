@@ -150,9 +150,9 @@ class QueryUnderstanding:
             "मौसम", "बारिश", "तापमान", "पूर्वानुमान", "आंधी"
         ],
         "harvesting": [
-            "harvest", "harvesting", "maturity", "picking", "storage", "drying", "moisture",
-            "కోత", "కోత సమయం", "ఆరబెట్టడం", "నిల్వ", "కళ్ళం", "నూర్పిడి", "చేతికి రావడం",
-            "कटाई", "तुड़ाई", "भंडारण", "सुखाना"
+            "harvest", "harvesting", "maturity", "picking", "storage", "drying", "moisture", "grain moisture",
+            "కోత", "కోత సమయం", "కోత తర్వాత", "ధాన్యం తేమ", "తేమ శాతం", "ఆరబెట్టడం", "నిల్వ", "కళ్ళం", "నూర్పిడి", "చేతికి రావడం",
+            "कटाई", "तुड़ाई", "भंडारण", "सुखाना", "नमी", "दाने की नमी"
         ],
         "crop_rotation": [
             "rotation", "crop rotation", "intercropping", "next crop", "sequence",

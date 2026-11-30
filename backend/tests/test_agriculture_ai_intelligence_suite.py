@@ -319,11 +319,9 @@ async def test_voice_query_mandi_does_not_ask_location(db_session, farmer_token)
     assert "Please tell me your location" not in resp_text
     assert "మీ లొకేషన్ చెప్పండి" not in resp_text
     assert "अपना स्थान बताएं" not in resp_text
-    assert "Best place to sell your Cotton:" in resp_text
-    assert "- Lowest price:" in resp_text
-    assert "- Highest price:" in resp_text
-    assert "- Best market:" in resp_text
-    assert "- Distance:" in resp_text
+    assert "Based on your location" in resp_text
+    assert "Distance:" in resp_text
+    assert "Modal price:" in resp_text
 
 
 # =============================================================================

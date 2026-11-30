@@ -61,8 +61,8 @@ data class OfflineCapabilities(
     val freeRamMb: Long,
     val installedModelPath: String?,
     val installedModelSizeBytes: Long,
-    val isOfflineVisionAvailable: Boolean = true,
-    val visionModelStatusDescription: String = "On-Device MobileNet-V2 TFLite (Airplane Mode Active)"
+    val isOfflineVisionAvailable: Boolean = false,
+    val visionModelStatusDescription: String = "Offline Vision Model Not Packaged"
 )
 
 object OfflineModelManager {
@@ -108,15 +108,16 @@ object OfflineModelManager {
         OfflineCapabilities(
             isOfflineKnowledgeAvailable = true,
             modelStatus = OfflineModelStatus.NOT_INSTALLED,
-            isOfflineAsrAvailable = true,
-            isOfflineTtsAvailable = true,
-            isBundledAssetPresent = true,
+            isOfflineAsrAvailable = false,
+            isOfflineTtsAvailable = false,
+            isBundledAssetPresent = false,
             isModelExtractedAndVerified = false,
             isEngineInitialized = false,
             totalRamGb = 4,
             freeRamMb = 1200L,
             installedModelPath = null,
-            installedModelSizeBytes = 0L
+            installedModelSizeBytes = 0L,
+            isOfflineVisionAvailable = false
         )
     )
     val offlineCapabilitiesFlow: StateFlow<OfflineCapabilities> = _offlineCapabilitiesFlow.asStateFlow()

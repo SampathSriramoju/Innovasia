@@ -48,17 +48,9 @@ class MainActivity : ComponentActivity() {
 
         val app = application as BolKisanApp
         val repository = app.repository
-        val offlineEngine = OfflineInferenceEngine.getInstance(this)
+        val offlineEngine by lazy(LazyThreadSafetyMode.NONE) { OfflineInferenceEngine.getInstance(this) }
 
-        // Non-blocking asynchronous offline capability check - NEVER delays first usable frame
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                OfflineModelManager.refreshCapabilitiesAsync(this@MainActivity)
-            } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Offline capability refresh failed: ${e.message}", e)
-            }
-        }
+        // Offline AI models are NOT initialized at startup; online features remain independent.
 
         setContent {
             BolKisanTheme {

@@ -19,14 +19,14 @@ def generate_ticket_number() -> str:
 
 class ConversationCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
-    crop: str = "Maize"
-    language: str = "te" # 'te', 'hi', 'en'
+    crop: Optional[str] = None
+    language: Optional[str] = None # 'te', 'hi', 'en'
 
 class MessagePost(BaseModel):
     query_text: str = Field(..., min_length=1)
     transcript: Optional[str] = None
-    language: Optional[str] = "te"
-    crop: Optional[str] = "Maize"
+    language: Optional[str] = None
+    crop: Optional[str] = None
     pest_or_disease: Optional[str] = None
     chemical_mentioned: Optional[str] = None
     force_escalation: Optional[bool] = False
@@ -183,15 +183,52 @@ async def post_message_to_conversation(
         raise HTTPException(status_code=404, detail="Conversation not found")
 
     query_text = payload.query_text
-    lang = payload.language or conv.language
-    crop = payload.crop or conv.crop
 
     from app.ai.query_understanding import QueryUnderstanding
 
-    # Intelligent Query Understanding
-    analysis = QueryUnderstanding.analyze_query(query_text, context_crop=payload.crop or conv.crop)
-    query_lang = payload.language or QueryUnderstanding.detect_language(query_text) or conv.language
-    crop = analysis.get("crop") or payload.crop or conv.crop
+    # Auto-detect language if not explicitly given in payload
+    detected_lang = QueryUnderstanding.detect_language(query_text)
+    query_lang = payload.language or detected_lang or conv.language or "te"
+    lang = query_lang
+
+    # Fetch Farmer Profile Context
+    farmer_user = db.query(User).filter(User.id == user_id).first()
+    farmer_profile = farmer_user.farmer_profile if farmer_user else None
+    farmer_context = None
+    if farmer_profile:
+        farmer_context = {
+            "crops": [c.get("name") if isinstance(c, dict) else str(c) for c in (farmer_profile.crops_data or [])],
+            "crop": payload.crop or conv.crop,
+            "soil_type": farmer_profile.soil_type,
+            "irrigation_source": farmer_profile.irrigation_source,
+            "land_size_acres": float(farmer_profile.land_size_acres or 0.0),
+            "state": farmer_profile.state or "Telangana",
+            "district": farmer_profile.district or "Warangal",
+            "mandal": farmer_profile.mandal or "Geesugonda",
+            "village": farmer_profile.village or "Dharmaram"
+        }
+
+    # Fetch Multi-turn Conversation History
+    past_messages = db.query(ConversationMessage).filter(
+        ConversationMessage.conversation_id == conv.id
+    ).order_by(ConversationMessage.timestamp.asc()).all()
+    history = [
+        {
+            "role": "user" if m.sender_type == "FARMER" else "assistant",
+            "text": m.original_query if m.sender_type == "FARMER" else m.response
+        }
+        for m in past_messages if (m.original_query or m.response)
+    ]
+
+    # Intelligent Query Understanding with Profile Context
+    profile_crop = None
+    if farmer_context and farmer_context.get("crops"):
+        profile_crop = farmer_context["crops"][0] if len(farmer_context["crops"]) > 0 else None
+    analysis = QueryUnderstanding.analyze_query(
+        query_text,
+        context_crop=payload.crop or conv.crop or profile_crop
+    )
+    crop = payload.crop or analysis.get("crop") or conv.crop or profile_crop
     target_entity = payload.pest_or_disease or analysis.get("target_entity")
 
     # Save Farmer Message
@@ -292,7 +329,7 @@ async def post_message_to_conversation(
         }
 
     # Safe Query: RAG retrieval & Gemini synthesis
-    retrieved_chunks = rag_service.retrieve(query=query_text, crop=crop, top_k=3)
+    retrieved_chunks = rag_service.retrieve(query=query_text, crop=crop, top_k=5)
     safety_context = {
         "approved_product": safety_decision.approved_product,
         "citation": safety_decision.source_citation
@@ -303,7 +340,9 @@ async def post_message_to_conversation(
         retrieved_contexts=retrieved_chunks,
         language=query_lang,
         safety_context=safety_context,
-        query_analysis=analysis
+        query_analysis=analysis,
+        conversation_history=history,
+        farmer_context=farmer_context
     )
     generated_text = ai_result["text"]
 
@@ -335,6 +374,10 @@ async def post_message_to_conversation(
     conv.message_count += 2
     conv.updated_at = datetime.now(timezone.utc)
 
+    needs_escalate = ai_result.get("escalation_required", False) or (ai_result.get("status") == "insufficient_evidence")
+    if needs_escalate:
+        conv.escalation_status = "ESCALATED"
+
     ai_msg = ConversationMessage(
         conversation_id=conv.id,
         sender_type="AI",
@@ -343,16 +386,16 @@ async def post_message_to_conversation(
         response=generated_text,
         source_citations=citations,
         language=lang,
-        is_safe=True,
-        is_escalated=False
+        is_safe=ai_result.get("is_safe", True) and is_post_safe,
+        is_escalated=needs_escalate
     )
     db.add(ai_msg)
     db.commit()
 
     return {
-        "status": "answered",
-        "is_safe": True,
-        "is_escalated": False,
+        "status": "escalated" if needs_escalate else "answered",
+        "is_safe": ai_result.get("is_safe", True) and is_post_safe,
+        "is_escalated": needs_escalate,
         "response_text": generated_text,
         "language": lang,
         "citations": citations

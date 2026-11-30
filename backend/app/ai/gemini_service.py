@@ -19,22 +19,56 @@ class GeminiService:
     - Enforced JSON Output with claims and citation source mapping
     """
 
+    # Known-good Gemini model names (verified against Google AI API, Nov 2026).
+    # Models use the "models/" prefix when needed; short names also accepted by SDK.
+    # Verified WORKING: models/gemini-3.5-flash, models/gemini-3.1-flash-lite
+    # Verified OVERLOADED (503): models/gemini-3.8-flash
+    # Verified DEPRECATED (404): gemini-2.0-flash, gemini-2.5-flash, gemini-1.5-*
+    _KNOWN_GOOD_MODELS = {
+        # New generation (2026) - verified working
+        "models/gemini-3.5-flash",
+        "models/gemini-3.8-flash",
+        "models/gemini-3.6-flash",
+        "models/gemini-3.7-flash",
+        "models/gemini-3.1-flash-lite",
+        "models/gemini-3.1-flash-image",
+        # Fallback short names
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        # Legacy names kept for validation bypass
+        "gemini-2.0-flash",
+        "gemini-2.5-flash",
+    }
+
     def __init__(self):
-        self.primary_model = settings.GEMINI_MODEL or "gemini-3.8-flash"
-        # Text generation cascade prioritized by active availability & quota
-        self.models_cascade = [
+        configured = settings.GEMINI_MODEL or "models/gemini-3.5-flash"
+        # Normalize: if no "models/" prefix and name matches known pattern, add it
+        if not configured.startswith("models/") and not configured.startswith("gemini-"):
+            configured = "models/gemini-3.5-flash"
+        # Warn if model is not in the known-good set, but don't block it
+        # (new models may be added by Google after this code was written)
+        if configured not in self._KNOWN_GOOD_MODELS:
+            import logging as _logging
+            _logging.getLogger(__name__).warning(
+                f"Configured GEMINI_MODEL '{configured}' is not in the verified known-good list. "
+                f"Will attempt anyway; falling back through cascade if it fails."
+            )
+        self.primary_model = configured
+        # Text generation cascade: verified working models in order of preference
+        # gemini-3.1-flash-lite (ultra-fast ~1s, verified working) -> gemini-3.5-flash -> others
+        candidate_list = [
             self.primary_model,
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite"
+            "models/gemini-3.1-flash-lite",
+            "models/gemini-3.5-flash",
+            "models/gemini-3.8-flash",
+            "models/gemini-3.6-flash",
+            "models/gemini-3.7-flash",
         ]
+        seen = set()
+        self.models_cascade = [m for m in candidate_list if not (m in seen or seen.add(m))]
         # Dedicated vision/multimodal model cascade
-        self.vision_models_cascade = [
-            self.primary_model,
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite"
-        ]
+        self.vision_models_cascade = list(self.models_cascade)
         self.vision_model = self.vision_models_cascade[0]
         self.vision_enabled = True
         self.text_enabled = True
@@ -227,7 +261,7 @@ class GeminiService:
             "2. SHORT, DIRECT & ACTIONABLE: Keep answers concise, clear, and focused on field actions farmers can immediately take.\n"
             "3. NUMBERED PROCEDURAL STEPS: When explaining spraying, treatment, application, or agronomic procedures, ALWAYS present them as clear numbered steps (1., 2., 3.).\n"
             "4. SIMPLE EVERYDAY WORDS: Use everyday, colloquial terms understood by rural farmers. Avoid complex academic or Latin jargon.\n"
-            "5. STRICT GROUNDING & ZERO CHEMICAL HALLUCINATION: All pesticide, fungicide, herbicide names, active ingredients, dosages per acre, water dilution, knapsack tank rates, and Pre-Harvest Interval (PHI) days MUST strictly originate from the retrieved [VERIFIED EVIDENCE] or [STATUTORY APPROVED REGULATION]. Never invent, extrapolate, or guess chemical treatments.\n"
+            "5. STRICT GROUNDING & ZERO CHEMICAL HALLUCINATION: All pesticide, fungicide, herbicide names, active ingredients, dosages per acre, water dilution, knapsack tank rates, and Pre-Harvest Interval (PHI) days MUST strictly originate from the retrieved [VERIFIED EVIDENCE] or [STATUTORY APPROVED REGULATION]. When recommending any chemical spray, you MUST explicitly state that it is CIBRC approved/recommended (e.g. 'CIBRC సిఫార్సు ప్రకారం' in Telugu, 'CIBRC अनुमोदित' in Hindi, or 'CIBRC Approved' in English) and include the exact dosage per acre. Never invent, extrapolate, or guess chemical treatments.\n"
             "6. UNCERTAINTY OVER GUESSING: If information is uncertain, unverified, or outside verified ICAR knowledge base, state clearly that it is uncertain instead of guessing. Advise consulting the Mandal Agricultural Officer (MAO) or KVK.\n"
             "7. AMBIGUOUS SYMPTOMS: When symptoms described are non-specific or ambiguous, do NOT jump to a single definitive diagnosis. State 2-3 probable causes and ask 1-2 focused field clarifying questions.\n"
             "8. CLEAN SPOKEN SPEECH: Do NOT include document IDs, bracketed numbers, or citation references (e.g. NEVER write ['KB-DOC-01'] or [CIR-...] in answer text). Output clean, spoken guidance.\n"
@@ -267,15 +301,18 @@ class GeminiService:
                 max_retries = 2
                 for attempt in range(max_retries):
                     try:
-                        response = await asyncio.to_thread(
-                            self.client.models.generate_content,
-                            model=candidate_model,
-                            contents=[system_instruction, user_prompt],
-                            config={
-                                "response_mime_type": "application/json",
-                                "temperature": settings.GEMINI_TEMPERATURE,
-                                "max_output_tokens": settings.GEMINI_MAX_OUTPUT_TOKENS
-                            }
+                        response = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                self.client.models.generate_content,
+                                model=candidate_model,
+                                contents=[system_instruction, user_prompt],
+                                config={
+                                    "response_mime_type": "application/json",
+                                    "temperature": settings.GEMINI_TEMPERATURE,
+                                    "max_output_tokens": settings.GEMINI_MAX_OUTPUT_TOKENS
+                                }
+                            ),
+                            timeout=45.0
                         )
                         raw_text = response.text or ""
                         parsed = json.loads(raw_text)
@@ -322,7 +359,7 @@ class GeminiService:
                             "escalation_reason": parsed.get("escalation_reason") or ("Insufficient verified evidence to answer query safely" if not safe_to_answer else None)
                         }
                     except Exception as e:
-                        err_str = str(e)
+                        err_str = str(e) or type(e).__name__
                         last_failure_reason = f"Candidate {candidate_model} failed: {err_str[:120]}"
                         
                         # Handle 429 / Quota / Rate-limit awareness

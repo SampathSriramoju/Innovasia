@@ -87,13 +87,20 @@ android {
         noCompress += listOf("litertlm", "bin", "json")
     }
 
+    val includeOfflineModels = (project.findProperty("includeOfflineModels") as? String)?.toBoolean() == true
+
     sourceSets {
         getByName("main") {
-            assets.srcDirs("src/main/assets", layout.buildDirectory.dir("generated/model-assets"))
+            if (includeOfflineModels) {
+                assets.srcDirs("src/main/assets", layout.buildDirectory.dir("generated/model-assets"))
+            } else {
+                assets.srcDirs("src/main/assets")
+            }
         }
     }
 }
 
+val includeOfflineModelsProp = (project.findProperty("includeOfflineModels") as? String)?.toBoolean() == true
 val generatedModelAssetsDir = layout.buildDirectory.dir("generated/model-assets")
 
 val prepareOfflineModelAsset by tasks.registering {
@@ -179,14 +186,16 @@ val prepareOfflineModelAsset by tasks.registering {
     }
 }
 
-tasks.matching {
-    it.name != "prepareOfflineModelAsset" && (
-        (it.name.startsWith("merge") && it.name.endsWith("Assets")) ||
-        it.name.contains("Lint") ||
-        it.name.contains("Assets")
-    )
-}.configureEach {
-    dependsOn(prepareOfflineModelAsset)
+if (includeOfflineModelsProp) {
+    tasks.matching {
+        it.name != "prepareOfflineModelAsset" && (
+            (it.name.startsWith("merge") && it.name.endsWith("Assets")) ||
+            it.name.contains("Lint") ||
+            it.name.contains("Assets")
+        )
+    }.configureEach {
+        dependsOn(prepareOfflineModelAsset)
+    }
 }
 
 configurations.all {
