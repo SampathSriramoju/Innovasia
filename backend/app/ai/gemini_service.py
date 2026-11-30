@@ -94,7 +94,7 @@ class GeminiService:
         if not self.client:
             return False
         key = settings.GEMINI_API_KEY
-        return bool(key and len(key.strip()) > 8 and not key.startswith("your-") and "placeholder" not in key.lower())
+        return bool(key and len(key.strip()) > 20 and not key.startswith("your_") and not key.startswith("your-") and not key.startswith("replace") and "dummy" not in key.lower() and "placeholder" not in key.lower())
 
     def is_text_available(self) -> bool:
         """
@@ -105,7 +105,7 @@ class GeminiService:
         if not self.client:
             return False
         key = settings.GEMINI_API_KEY
-        return bool(key and len(key.strip()) > 8 and not key.startswith("your-") and "placeholder" not in key.lower())
+        return bool(key and len(key.strip()) > 20 and not key.startswith("your_") and not key.startswith("your-") and not key.startswith("replace") and "dummy" not in key.lower() and "placeholder" not in key.lower())
 
     def _clean_response_text(self, text: str) -> str:
         """

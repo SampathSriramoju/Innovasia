@@ -1586,11 +1586,32 @@ class BolKisanRepository(private val context: Context) {
                             requiresOfficer = onlineDto.requiresOfficer || safety.needsEscalation
                         )
                     )
+                } else {
+                    val errCode = response.code()
+                    val errBody = response.errorBody()?.string() ?: "HTTP $errCode"
+                    Log.w("BolKisanRepo", "Online vision diagnosis failed with HTTP $errCode: $errBody")
+                    return@withContext Result.failure(
+                        Exception("Online AI Vision server error (HTTP $errCode)")
+                    )
                 }
             } catch (e: Exception) {
-                // Online request failed, smoothly drop into offline persistence
-                Log.w("BolKisanRepo", "Online disease diagnosis failed: ${e.message}")
+                // Online request failed, do NOT simulate fake offline diagnosis when user is online
+                Log.w("BolKisanRepo", "Online disease diagnosis network error: ${e.message}")
+                return@withContext Result.failure(
+                    Exception("Online AI Vision server unreachable. Please check connection.")
+                )
             }
+        }
+
+        // Only fall back to local offline engine if genuine offline model is installed on device
+        val visionInstalled = com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.isGenuineVisionModelInstalled(context)
+        if (!visionInstalled) {
+            val offlineMsg = when (currentLanguage) {
+                "te" -> "ఆన్‌లైన్ AI విజన్ సర్వర్‌ను సంప్రదించలేకపోయింది. దయచేసి ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
+                "hi" -> "ऑनलाइन AI विज़न सर्वर अनुपलब्ध है। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।"
+                else -> "Online AI Vision server unreachable. Please check internet connection and tap retry."
+            }
+            return@withContext Result.failure(Exception(offlineMsg))
         }
 
         // ----------------------------------------------------

@@ -303,7 +303,7 @@ async def diagnose_crop_disease(
     language: Optional[str] = Form(None),
     prefer_503: Optional[bool] = Form(False),
     request: Request = None,
-    current_user: Dict[str, Any] = Depends(get_current_user_payload),
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user_payload),
     db: Session = Depends(get_db)
 ):
     """
@@ -317,8 +317,9 @@ async def diagnose_crop_disease(
     7. Automatically creates an AgriculturalTicket escalation if confidence < 0.78 or symptoms are ambiguous.
     8. Returns structured 'vision_unavailable' (HTTP 200 or 503) if AI vision is offline/quota-limited/timed-out.
     """
-    user_id = current_user.get("sub", "user-test-farmer-01")
-    user_lang = (language or current_user.get("lang") or "te").lower()
+    user_payload = current_user or {}
+    user_id = user_payload.get("sub", "user-guest-farmer-01")
+    user_lang = (language or user_payload.get("lang") or "te").lower()
     if user_lang not in ["te", "hi", "en"]:
         user_lang = "te"
 

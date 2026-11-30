@@ -98,7 +98,6 @@ fun HomeScreen(
     var typedQuery by remember { mutableStateOf("") }
     var isKeyboardOpen by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
-    var activeSpeakingItemId by remember { mutableStateOf<String?>(null) }
 
     // Attached Image State for Disease Diagnosis Workflow
     var attachedPhotoFile by remember { mutableStateOf<File?>(null) }
@@ -155,6 +154,7 @@ fun HomeScreen(
 
         voiceManager.stopSpeaking()
         voiceManager.setProcessingState()
+        val savedQuery = typedQuery
         typedQuery = ""
         keyboardController?.hide()
         isLoading = true
@@ -176,24 +176,17 @@ fun HomeScreen(
                 attachedPhotoFile = null
                 attachedPhotoBitmap = null
 
-                val ans = res.getOrNull()
-                val spokenText = ans?.responseText?.let { sanitizeForSpeech(it) } ?: ""
-                val latestId = repository.historyFlow.value.firstOrNull()?.id
-                activeSpeakingItemId = latestId
-
-                if (spokenText.isNotBlank() && !isMuted) {
-                    voiceManager.speak(spokenText, currentLang)
-                } else {
-                    voiceManager.setReadyState()
-                }
+                voiceManager.setReadyState()
 
                 // Scroll to newest message
                 if (historyList.isNotEmpty()) {
                     listState.animateScrollToItem(0)
                 }
             } else {
+                typedQuery = savedQuery
                 voiceManager.setReadyState()
-                Toast.makeText(context, strings.errorAnswer, Toast.LENGTH_SHORT).show()
+                val errMsg = res.exceptionOrNull()?.message ?: strings.errorAnswer
+                Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -718,7 +711,6 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         // Bol Kisan AI Response Card
-                        val isItemSpeaking = isSpeaking && activeSpeakingItemId == item.id
                         val itemOrigin = item.origin ?: "online"
 
                         val (badgeBg, badgeText, badgeFg) = when (itemOrigin) {
@@ -742,7 +734,7 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(16.dp))
                                 .border(
                                     1.dp,
-                                    if (isItemSpeaking) ForestGreenPrimary else SproutBorder,
+                                    SproutBorder,
                                     RoundedCornerShape(16.dp)
                                 ),
                             colors = CardDefaults.cardColors(containerColor = CardWhite),
@@ -785,11 +777,6 @@ fun HomeScreen(
                                             )
                                         }
                                     }
-
-                                    // Animated audio wave when this item is speaking
-                                    if (isItemSpeaking) {
-                                        AnimatedAudioWave(isSpeaking = true, barColor = ForestGreenPrimary)
-                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -813,292 +800,6 @@ fun HomeScreen(
                                 }
 
                                 Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = Color(0xFFE5E7EB), thickness = 0.5.dp)
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                // Audio Waveform Player (Direct realization of Image 2 design system)
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = Color(0xFF0F172A),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E293B)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        // Header: Voice Title, Dialect, Duration Pill, Copy Button
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(24.dp)
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(Color(0xFF064E3B)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.Radio,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFF34D399),
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(7.dp))
-                                                Column {
-                                                    Text(
-                                                        text = when (currentLang) {
-                                                            "te" -> "వాయిస్ సమాధానం"
-                                                            "hi" -> "वॉयस सलाह"
-                                                            else -> "VOICE ADVISORY"
-                                                        },
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color.White,
-                                                        letterSpacing = 0.5.sp
-                                                    )
-                                                    Text(
-                                                        text = when (currentLang) {
-                                                            "te" -> "వరంగల్ గ్రామీణ తెలుగు (Opus 48k)"
-                                                            "hi" -> "हिंदी / देहाती (Opus 48k)"
-                                                            else -> "Warangal Rural Telugu (Opus)"
-                                                        },
-                                                        fontSize = 8.5.sp,
-                                                        color = Color(0xFF94A3B8)
-                                                    )
-                                                }
-                                            }
-
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                // Time badge (0:07 / 0:18)
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = Color(0xFF064E3B),
-                                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF047857))
-                                                ) {
-                                                    Text(
-                                                        text = if (isItemSpeaking) "0:07 / 0:18" else "0:00 / 0:18",
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        color = Color(0xFF34D399),
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                                    )
-                                                }
-
-                                                Spacer(modifier = Modifier.width(5.dp))
-
-                                                // Copy Button
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = Color(0xFF1E293B),
-                                                    modifier = Modifier.clickable {
-                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                        val clip = ClipData.newPlainText("Farmer Advisory", item.answer)
-                                                        clipboard.setPrimaryClip(clip)
-                                                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.ContentCopy,
-                                                            contentDescription = "Copy",
-                                                            tint = Color(0xFF94A3B8),
-                                                            modifier = Modifier.size(10.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(3.dp))
-                                                        Text("Copy", fontSize = 9.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Medium)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-
-                                        // Interactive Waveform Visualization Bars
-                                        val waveformHeights = remember { listOf(35, 60, 45, 80, 95, 70, 50, 40, 85, 100, 75, 60, 45, 90, 80, 65, 50, 40, 70, 95, 85, 60, 40, 55, 75, 90, 100, 85, 65, 45, 70, 80, 60, 40, 50, 75, 85, 65) }
-                                        val activeBarCount = if (isItemSpeaking) 24 else 14
-
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(36.dp)
-                                                .clickable {
-                                                    if (isItemSpeaking) {
-                                                        voiceManager.stopSpeaking()
-                                                    } else {
-                                                        activeSpeakingItemId = item.id
-                                                        voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
-                                                    }
-                                                },
-                                            contentAlignment = Alignment.BottomCenter
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.Bottom
-                                            ) {
-                                                waveformHeights.forEachIndexed { idx, heightPct ->
-                                                    val isPlayed = idx < activeBarCount
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .padding(horizontal = 0.8.dp)
-                                                            .fillMaxHeight(heightPct / 100f)
-                                                            .clip(RoundedCornerShape(2.dp))
-                                                            .background(if (isPlayed) Color(0xFF34D399) else Color(0xFF334155))
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(4.dp))
-
-                                        // Scrubber progress track
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(2.5.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(Color(0xFF1E293B))
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(if (isItemSpeaking) 0.63f else 0.38f)
-                                                    .fillMaxHeight()
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(Color(0xFF34D399))
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-
-                                        // Playback Controls Row: Rewind, Play/Pause, Forward, Speed, Volume
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                // Rewind 5s
-                                                Surface(
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = Color(0xFF1E293B),
-                                                    modifier = Modifier
-                                                        .size(28.dp)
-                                                        .clickable {
-                                                            activeSpeakingItemId = item.id
-                                                            voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
-                                                        }
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            Icons.Default.FastRewind,
-                                                            contentDescription = "Rewind",
-                                                            tint = Color(0xFF94A3B8),
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                    }
-                                                }
-
-                                                Spacer(modifier = Modifier.width(6.dp))
-
-                                                // Primary Play/Pause Button (Emerald rounded square)
-                                                Surface(
-                                                    shape = RoundedCornerShape(9.dp),
-                                                    color = Color(0xFF10B981),
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clickable {
-                                                            if (isItemSpeaking) {
-                                                                voiceManager.stopSpeaking()
-                                                            } else {
-                                                                activeSpeakingItemId = item.id
-                                                                voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
-                                                            }
-                                                        }
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            if (isItemSpeaking) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                            contentDescription = if (isItemSpeaking) "Pause" else "Play",
-                                                            tint = Color(0xFF0F172A),
-                                                            modifier = Modifier.size(19.dp)
-                                                        )
-                                                    }
-                                                }
-
-                                                Spacer(modifier = Modifier.width(6.dp))
-
-                                                // Fast-Forward 5s
-                                                Surface(
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = Color(0xFF1E293B),
-                                                    modifier = Modifier
-                                                        .size(28.dp)
-                                                        .clickable {
-                                                            activeSpeakingItemId = item.id
-                                                            voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
-                                                        }
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            Icons.Default.FastForward,
-                                                            contentDescription = "Forward",
-                                                            tint = Color(0xFF94A3B8),
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                // Speed Toggle
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = Color(0xFF1E293B)
-                                                ) {
-                                                    Text(
-                                                        text = "1x",
-                                                        fontSize = 9.5.sp,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF34D399),
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                                    )
-                                                }
-
-                                                Spacer(modifier = Modifier.width(6.dp))
-
-                                                // Volume / Mute Button
-                                                Surface(
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = Color(0xFF1E293B),
-                                                    modifier = Modifier
-                                                        .size(28.dp)
-                                                        .clickable { voiceManager.toggleMute() }
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                                            contentDescription = if (isMuted) "Unmute" else "Mute",
-                                                            tint = if (isMuted) Color(0xFFF87171) else Color(0xFF94A3B8),
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
 
                                 // Escalate to Officer / Ticket Status Row
                                 Row(
@@ -1209,7 +910,7 @@ fun HomeScreen(
 
                 // Space for floating bottom voice dock
                 item {
-                    Spacer(modifier = Modifier.height(180.dp))
+                    Spacer(modifier = Modifier.height(80.dp))
                 }
             }
 
@@ -1495,13 +1196,13 @@ fun HomeScreen(
                     shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                     modifier = Modifier.fillMaxWidth(),
                     color = CardWhite,
-                    shadowElevation = 4.dp,
+                    shadowElevation = 3.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 3.dp),
+                            .padding(horizontal = 24.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1511,7 +1212,7 @@ fun HomeScreen(
                             color = MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(30.dp)
                                 .clickable { showAttachmentSheet = true }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1519,7 +1220,7 @@ fun HomeScreen(
                                     Icons.Default.Add,
                                     contentDescription = "Attach photo",
                                     tint = ForestGreenPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1537,7 +1238,7 @@ fun HomeScreen(
                             color = if (isKeyboardOpen) ForestGreenPrimary else MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(30.dp)
                                 .clickable { isKeyboardOpen = !isKeyboardOpen }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1545,7 +1246,7 @@ fun HomeScreen(
                                     Icons.Default.Keyboard,
                                     contentDescription = "Toggle Keyboard",
                                     tint = if (isKeyboardOpen) Color.White else ForestGreenPrimary,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1784,20 +1485,20 @@ fun LargeCentralMicButton(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(52.dp)
+        modifier = Modifier.size(46.dp)
     ) {
         // Multi-layer glowing ripples when listening
         if (isListening) {
             Box(
                 modifier = Modifier
-                    .size(50.dp)
+                    .size(44.dp)
                     .scale(pulseScale2 * (1f + rmsLevel * 0.15f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.18f))
             )
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .scale(pulseScale1 * (1f + rmsLevel * 0.12f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.30f))
@@ -1805,7 +1506,7 @@ fun LargeCentralMicButton(
         } else if (isSpeaking) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .scale(pulseScale1)
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.22f))
@@ -1817,15 +1518,15 @@ fun LargeCentralMicButton(
             shape = CircleShape,
             color = buttonColor,
             modifier = Modifier
-                .size(42.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClick),
-            shadowElevation = 4.dp
+            shadowElevation = 3.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isProcessing) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                         color = Color.White,
                         strokeWidth = 2.dp
                     )
@@ -1838,7 +1539,7 @@ fun LargeCentralMicButton(
                         },
                         contentDescription = if (isListening) "Stop Listening" else "Speak to Bol Kisan",
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
