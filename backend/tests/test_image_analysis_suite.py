@@ -287,7 +287,8 @@ def run_image_audit():
     print(f"Distinct Diagnoses: {len(distinct_diagnoses)} (Identity collapse: {len(distinct_diagnoses) <= 1})")
 
     # Save detailed JSON output for audit report
-    out_json = Path("knowledge-base/evaluation/image_analysis_test_results.json")
+    out_json = (backend_dir.parent / "knowledge-base" / "evaluation" / "image_analysis_test_results.json")
+    out_json.parent.mkdir(parents=True, exist_ok=True)
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
     print(f"Audit log saved to: {out_json}")
