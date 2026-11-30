@@ -320,32 +320,32 @@ fun HomeScreen(
         }
     }
 
-    // Starter Questions for multi-crop advisory
+    // Starter Questions for multi-crop advisory, weather, irrigation, and crop planning
     val starterQuestions = remember(currentLang) {
         when (currentLang) {
             "te" -> listOf(
+                "ఈ రోజు వాతావరణం ఎలా ఉంది? వర్షం పడుతుందా?",
+                "రేపు నా పంటకు నీరు పెట్టాలా? వాయిదా వేయవచ్చా?",
+                "పత్తి పంట తర్వాత ఏ పంట వేయాలి?",
+                "సమీప మండి ధరలు చూపించు",
                 "పత్తిలో గులాబీ రంగు పురుగు నివారణ ఏమిటి?",
-                "పత్తిలో ఆకులు పసుపుగా మారుతున్నాయి, ఏం చేయాలి?",
-                "వరిలో అగ్గి తెగులు లక్షణాలు, మందులు?",
-                "మిరపలో తామర పురుగుల ఉధృతి ఎలా తగ్గించాలి?",
-                "టమోటా ఆకు ముడత నివారణ మార్గాలు?",
-                "సేంద్రీయ జీవామృతం తయారీ విధానం చెప్పండి"
+                "వరిలో అగ్గి తెగులు లక్షణాలు, మందులు?"
             )
             "hi" -> listOf(
+                "आज का मौसम कैसा है? क्या बारिश होगी?",
+                "क्या कल फसल की सिंचाई करनी चाहिए?",
+                "कपास के बाद कौन सी फसल उगानी चाहिए?",
+                "नजदीकी मंडी भाव दिखाएं",
                 "कपास में गुलाबी सुंडी का नियंत्रण कैसे करें?",
-                "कपास में पत्तियां पीली पड़ रही हैं, क्या करें?",
-                "धान में झुलसा रोग के लक्षण व दवा?",
-                "मिर्च में थ्रिप्स कीट से बचाव के उपाय?",
-                "टमाटर में पत्ती मरोड़ रोग की रोकथाम?",
-                "जैविक जीवामृत बनाने की आसान विधि बताएं"
+                "धान में झुलसा रोग के लक्षण व दवा?"
             )
             else -> listOf(
+                "What is today's weather? Will it rain?",
+                "Should I irrigate tomorrow or postpone?",
+                "Which crop should I grow after cotton?",
+                "Show nearby mandi prices",
                 "How to control pink bollworm in cotton?",
-                "Leaves turning yellow in cotton, what to do?",
-                "Remedies for blast disease in paddy/rice?",
-                "How to manage thrips infestation in chilli?",
-                "Prevention of leaf curl virus in tomato?",
-                "Step-by-step preparation of organic Jeevamrit"
+                "Remedies for blast disease in paddy/rice?"
             )
         }
     }
@@ -945,7 +945,7 @@ fun HomeScreen(
 
                 // Space for floating bottom voice dock
                 item {
-                    Spacer(modifier = Modifier.height(80.dp))
+                    Spacer(modifier = Modifier.height(48.dp))
                 }
             }
 
@@ -1300,10 +1300,10 @@ fun HomeScreen(
 
                 // 4. Central Voice Control Deck with Compact Animated Mic (Sleek Space-Optimized Bar)
                 Surface(
-                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                    shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
                     modifier = Modifier.fillMaxWidth(),
                     color = CardWhite,
-                    shadowElevation = 3.dp,
+                    shadowElevation = 2.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB))
                 ) {
                     Row(
@@ -1319,7 +1319,7 @@ fun HomeScreen(
                             color = MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clickable { showAttachmentSheet = true }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1327,7 +1327,7 @@ fun HomeScreen(
                                     Icons.Default.Add,
                                     contentDescription = "Attach photo",
                                     tint = ForestGreenPrimary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1345,7 +1345,7 @@ fun HomeScreen(
                             color = if (isKeyboardOpen) ForestGreenPrimary else MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clickable { isKeyboardOpen = !isKeyboardOpen }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1353,7 +1353,7 @@ fun HomeScreen(
                                     Icons.Default.Keyboard,
                                     contentDescription = "Toggle Keyboard",
                                     tint = if (isKeyboardOpen) Color.White else ForestGreenPrimary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1592,20 +1592,20 @@ fun LargeCentralMicButton(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(46.dp)
+        modifier = Modifier.size(40.dp)
     ) {
         // Multi-layer glowing ripples when listening
         if (isListening) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(38.dp)
                     .scale(pulseScale2 * (1f + rmsLevel * 0.15f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.18f))
             )
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .scale(pulseScale1 * (1f + rmsLevel * 0.12f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.30f))
@@ -1613,7 +1613,7 @@ fun LargeCentralMicButton(
         } else if (isSpeaking) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .scale(pulseScale1)
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.22f))
@@ -1625,15 +1625,15 @@ fun LargeCentralMicButton(
             shape = CircleShape,
             color = buttonColor,
             modifier = Modifier
-                .size(38.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClick),
-            shadowElevation = 3.dp
+            shadowElevation = 2.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isProcessing) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                         color = Color.White,
                         strokeWidth = 2.dp
                     )
@@ -1646,7 +1646,7 @@ fun LargeCentralMicButton(
                         },
                         contentDescription = if (isListening) "Stop Listening" else "Speak to Bol Kisan",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
