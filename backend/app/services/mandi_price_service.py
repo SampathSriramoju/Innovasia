@@ -709,15 +709,50 @@ class MandiPriceService:
         else:
             crop_te, crop_hi, crop_en = canonical_comm, canonical_comm, canonical_comm
 
-        # 6. Format exact output matching Bol Kisan standard
+        # 6. Format exact output matching Bol Kisan standard + comparison table + freshness
+        # Build Markdown comparison table for up to 5 nearby/best mandis
+        sorted_by_dist = sorted(
+            valid_records,
+            key=lambda r: (r.get("distance_km") if r.get("distance_km") is not None else 9999.0, -r["modal_price"])
+        )[:5]
+        table_lines = [
+            "| Mandi (District) | Distance | Min Price | Modal Price | Max Price | Date |",
+            "|---|---:|---:|---:|---:|---|"
+        ]
+        for r in sorted_by_dist:
+            m_label = f"{r.get('market', 'APMC')} ({r.get('district', '')})"
+            d_km = f"{r['distance_km']} km" if r.get("distance_km") is not None else "N/A"
+            r_date = str(r.get("arrival_date") or arr_date)
+            table_lines.append(
+                f"| {m_label} | {d_km} | ₹{r['min_price']:,.0f} | ₹{r['modal_price']:,.0f} | ₹{r['max_price']:,.0f} | {r_date} |"
+            )
+        comparison_table = "\n".join(table_lines)
+
+        # Freshness calculation
+        freshness_note = ""
+        try:
+            days_old = (date.today() - date.fromisoformat(arr_date[:10])).days
+            if days_old > 1:
+                freshness_note = {
+                    "te": f" (గమనిక: ఈ నివేదిక {days_old} రోజుల నాటిది.)",
+                    "hi": f" (नोट: यह रिपोर्ट {days_old} दिन पुरानी है।)",
+                    "en": f" (Note: Latest available record is {days_old} days old.)"
+                }.get(language, f" ({days_old} days old)")
+        except Exception:
+            pass
+
+        source_label = best_rec.get("data_source") or "data.gov.in / AGMARKNET"
+
         if language == "te":
             formatted_text = (
                 f"మీ {crop_te}ను విక్రయించడానికి ఉత్తమ మార్కెట్: {best_market}.\n"
                 f"- కనిష్ట ధర: ₹{lowest_price:,.0f}/క్వింటాల్\n"
                 f"- గరిష్ట ధర: ₹{highest_price:,.0f}/క్వింటాల్\n"
                 f"- ఉత్తమ మార్కెట్: {best_market} – ₹{best_modal:,.0f}/క్వింటాల్\n"
-                f"- దూరం: {dist_str} కి.మీ.\n"
-                f"సిఫార్సు: ప్రస్తుత నివేదిక ప్రకారం {best_market}లో అత్యధిక ధర లభిస్తోంది. (గమనిక: రవాణా మరియు స్థానిక ఖర్చులు మారవచ్చు. తాజా తేదీ: {arr_date})"
+                f"- దూరం: {dist_str} కి.మీ.\n\n"
+                f"{comparison_table}\n\n"
+                f"సిఫార్సు: ప్రస్తుత నివేదిక ప్రకారం {best_market}లో అత్యధిక ధర లభిస్తోంది. "
+                f"(గమనిక: రవాణా ఖర్చులు మారవచ్చు. తేదీ: {arr_date} • మూలం: {source_label}){freshness_note}"
             )
         elif language == "hi":
             formatted_text = (
@@ -725,8 +760,10 @@ class MandiPriceService:
                 f"- न्यूनतम भाव: ₹{lowest_price:,.0f}/क्विंटल\n"
                 f"- अधिकतम भाव: ₹{highest_price:,.0f}/क्विंटल\n"
                 f"- सर्वोत्तम मंडी: {best_market} – ₹{best_modal:,.0f}/क्विंटल\n"
-                f"- दूरी: {dist_str} किमी\n"
-                f"सुझाव: वर्तमान रिपोर्ट के अनुसार {best_market} में सबसे अच्छा भाव मिल रहा है। (नोट: परिवहन और स्थानीय शुल्क भिन्न हो सकते हैं। दिनांक: {arr_date})"
+                f"- दूरी: {dist_str} किमी\n\n"
+                f"{comparison_table}\n\n"
+                f"सुझाव: वर्तमान रिपोर्ट के अनुसार {best_market} में सबसे अच्छा भाव मिल रहा है। "
+                f"(नोट: परिवहन शुल्क भिन्न हो सकते हैं। दिनांक: {arr_date} • स्रोत: {source_label}){freshness_note}"
             )
         else:
             formatted_text = (
@@ -734,8 +771,10 @@ class MandiPriceService:
                 f"- Lowest price: ₹{lowest_price:,.0f}/quintal\n"
                 f"- Highest price: ₹{highest_price:,.0f}/quintal\n"
                 f"- Best market: {best_market} – ₹{best_modal:,.0f}/quintal\n"
-                f"- Distance: {dist_str} km\n"
-                f"Recommendation: {best_market} currently offers the highest reported price. (Note: Transportation and local cess may vary. Date: {arr_date})"
+                f"- Distance: {dist_str} km\n\n"
+                f"{comparison_table}\n\n"
+                f"Recommendation: {best_market} currently offers the highest reported price. "
+                f"(Note: Transportation and local cess may vary. Date: {arr_date} • Source: {source_label}){freshness_note}"
             )
 
         return {
@@ -759,6 +798,69 @@ class MandiPriceService:
                     "source": "AGMARKNET"
                 }
             ]
+        }
+
+    def format_nearby_mandis_overview(
+        self,
+        records: List[Dict[str, Any]],
+        radius_km: float = 100.0,
+        language: str = "en"
+    ) -> Dict[str, Any]:
+        """
+        Formats crop-agnostic nearby mandi prices grouped by mandi with distance,
+        min/modal/max prices (INR/quintal), arrival date, and data source.
+        """
+        valid = [
+            r for r in (records or [])
+            if float(r.get("modal_price") or 0) > 0 and float(r.get("min_price") or 0) > 0 and float(r.get("max_price") or 0) > 0
+        ]
+        if not valid:
+            no_rec_msg = {
+                "te": "క్షమించండి, మీ ప్రాంతంలో ప్రస్తుతం అధికారిక ప్రభుత్వ మండి ధరల రికార్డులు అందుబాటులో లేవు.",
+                "hi": "क्षमा करें, आपके क्षेत्र में वर्तमान में कोई आधिकारिक सरकारी मंडी भाव रिकॉर्ड उपलब्ध नहीं है।",
+                "en": "Sorry, no verified government mandi price records are currently available near your location."
+            }.get(language, "No verified government mandi price records available nearby.")
+            return {
+                "status": "no_record_available",
+                "text": no_rec_msg,
+                "records": [],
+                "citations": ["data.gov.in / AGMARKNET Mandi Portal"]
+            }
+
+        grouped: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        for r in valid:
+            m_key = f"{r.get('market', 'APMC')} ({r.get('district', '')})|{r.get('distance_km', 'N/A')}"
+            c_key = str(r.get("commodity", "")).strip().lower()
+            bucket = grouped.setdefault(m_key, {})
+            if c_key not in bucket or str(r.get("arrival_date", "")) > str(bucket[c_key].get("arrival_date", "")):
+                bucket[c_key] = r
+
+        header = {
+            "te": f"📍 మీకు సమీపంలోని మండి ధరలు ({radius_km:.0f} కి.మీ. పరిధి, ₹/క్వింటాల్):",
+            "hi": f"📍 आपके नजदीकी मंडी भाव ({radius_km:.0f} किमी दायरा, ₹/क्विंटल):",
+            "en": f"📍 Nearby Government Mandi Prices (within {radius_km:.0f} km, ₹/Quintal):"
+        }.get(language, f"Nearby Government Mandi Prices (within {radius_km:.0f} km):")
+
+        lines = [header, ""]
+        latest_date = max(str(r.get("arrival_date") or "") for r in valid)
+        for m_key, item_map in list(grouped.items())[:5]:
+            market_label, dist_val = m_key.split("|", 1)
+            dist_str = f"{dist_val} km" if dist_val not in ("None", "N/A", "") else "N/A"
+            lines.append(f"**{market_label}** — {dist_str}")
+            lines.append("| Commodity | Min | Modal | Max | Date |")
+            lines.append("|---|---:|---:|---:|---|")
+            for it in list(item_map.values())[:5]:
+                lines.append(
+                    f"| {it['commodity']} | ₹{float(it['min_price']):,.0f} | ₹{float(it['modal_price']):,.0f} | ₹{float(it['max_price']):,.0f} | {it.get('arrival_date', '')} |"
+                )
+            lines.append("")
+
+        lines.append(f"Source: data.gov.in / AGMARKNET • Latest Date: {latest_date}")
+        return {
+            "status": "answered",
+            "text": "\n".join(lines).strip(),
+            "records": valid,
+            "citations": ["data.gov.in / AGMARKNET Mandi Portal"]
         }
 
     def calculate_smart_selling(

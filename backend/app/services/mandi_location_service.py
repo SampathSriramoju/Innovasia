@@ -913,11 +913,20 @@ class MandiLocationService:
                     MandiPriceRecord.max_price > 0
                 )
                 if canonical_comm:
+                    synonym_map = {
+                        "chilli": ["chilli", "green chilli", "dry chillies", "mirchi"],
+                        "paddy": ["paddy", "rice", "paddy(dhan)"],
+                        "cotton": ["cotton", "kapas"],
+                        "chickpea": ["chickpea", "bengal gram", "gram", "chana"],
+                        "red gram": ["red gram", "arhar", "tur", "pigeon pea"],
+                        "groundnut": ["groundnut", "peanut"],
+                        "maize": ["maize", "corn"],
+                    }
+                    terms = synonym_map.get(canonical_comm.lower(), [canonical_comm.lower()])
+                    if commodity and commodity.strip().lower() not in terms:
+                        terms.append(commodity.strip().lower())
                     query = query.filter(
-                        or_(
-                            MandiPriceRecord.commodity.ilike(f"%{canonical_comm}%"),
-                            MandiPriceRecord.commodity.ilike(f"%{commodity.strip()}%")
-                        )
+                        or_(*[MandiPriceRecord.commodity.ilike(f"%{t}%") for t in terms])
                     )
                 db_records = query.all()
             except Exception as err:

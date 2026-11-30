@@ -591,7 +591,10 @@ class SmartSellingService:
                 if m.get("gross_selling_value") is not None:
                     entry += f"\n- స్థూల అమ్మకపు విలువ: ₹{m['gross_selling_value']:,.0f}."
                 if m.get("transportation_cost") is not None:
-                    entry += f"\n- అంచనా రవాణా ఖర్చు: ₹{m['transportation_cost']:,.0f}."
+                    if float(m["transportation_cost"]) <= 0:
+                        entry += "\n- రవాణా ఖర్చు: స్థానిక మార్కెట్ (తక్కువ రవాణా ఖర్చు)."
+                    else:
+                        entry += f"\n- అంచనా రవాణా ఖర్చు: ₹{m['transportation_cost']:,.0f}."
                 if m.get("net_realization") is not None:
                     entry += f"\n- అంచనా నికర రాబడి: ₹{m['net_realization']:,.0f}."
                 lines.append(entry)
@@ -635,7 +638,10 @@ class SmartSellingService:
                 if m.get("gross_selling_value") is not None:
                     entry += f"\n- कुल बिक्री मूल्य: ₹{m['gross_selling_value']:,.0f}."
                 if m.get("transportation_cost") is not None:
-                    entry += f"\n- अनुमानित परिवहन खर्च: ₹{m['transportation_cost']:,.0f}."
+                    if float(m["transportation_cost"]) <= 0:
+                        entry += "\n- परिवहन खर्च: स्थानीय मंडी (न्यूनतम परिवहन खर्च)।"
+                    else:
+                        entry += f"\n- अनुमानित परिवहन खर्च: ₹{m['transportation_cost']:,.0f}."
                 if m.get("net_realization") is not None:
                     entry += f"\n- अनुमानित शुद्ध प्राप्ति: ₹{m['net_realization']:,.0f}."
                 lines.append(entry)
@@ -680,7 +686,10 @@ class SmartSellingService:
                 if m.get("gross_selling_value") is not None:
                     entry += f"\n- Gross selling value: ₹{m['gross_selling_value']:,.0f}."
                 if m.get("transportation_cost") is not None:
-                    entry += f"\n- Estimated transport cost: ₹{m['transportation_cost']:,.0f}."
+                    if float(m["transportation_cost"]) <= 0:
+                        entry += "\n- Estimated transport cost: Local market (minimal transport cost)."
+                    else:
+                        entry += f"\n- Estimated transport cost: ₹{m['transportation_cost']:,.0f}."
                 if m.get("net_realization") is not None:
                     entry += f"\n- Estimated net realization: ₹{m['net_realization']:,.0f}."
                 lines.append(entry)

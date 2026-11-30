@@ -237,31 +237,18 @@ async def get_direct_nearby_market_prices(
     - Supports sorting by nearest distance, highest modal price, or lowest modal price
     """
     try:
-        from app.database.models import MandiPriceRecord
         from app.services.mandi_location_service import mandi_location_service
 
-        db_count = db.query(MandiPriceRecord).count()
-        if db_count > 0:
-            res = mandi_location_service.get_nearby_mandis(
-                latitude=latitude,
-                longitude=longitude,
-                radius_km=radius_km,
-                commodity=commodity,
-                sort_by=sort_by or "distance",
-                limit=limit,
-                db=db
-            )
-            if res["total"] > 0:
-                return NearbyMandiPricesResponse(**res)
-
-        return await mandi_service.get_nearby_mandi_prices(
+        res = mandi_location_service.get_nearby_mandis(
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
             commodity=commodity,
             sort_by=sort_by or "distance",
-            limit=limit
+            limit=limit,
+            db=db
         )
+        return NearbyMandiPricesResponse(**res)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

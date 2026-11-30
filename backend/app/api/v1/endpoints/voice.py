@@ -312,20 +312,20 @@ async def process_voice_query(
         from app.integrations.mandi import mandi_service
         from app.services.mandi_location_service import resolve_mandi_coordinates
 
-        target_crop, target_district = extract_mandi_entities(
+        # Extract crop strictly from the query (or explicit payload.crop_name if it wasn't just injected from profile)
+        explicit_query_crop, query_district = extract_mandi_entities(
             query=query_text,
-            fallback_district=payload.district or "Warangal",
-            fallback_crop=crop
+            fallback_district=None,
+            fallback_crop=None
         )
-        if not target_crop:
-            target_crop = crop or "Cotton"
+        target_crop = explicit_query_crop or (QueryUnderstanding.canonical_crop(payload.crop_name) if payload.crop_name else None)
+        target_district = query_district or payload.district
 
-        # Determine Coordinates without asking farmer for location
+        # Determine Coordinates: GPS payload > saved farmer profile > explicit district centroid
         lat = payload.latitude
         lng = payload.longitude
 
         if lat is None or lng is None:
-            # Fallback to farmer's saved profile location in DB
             user = db.query(User).filter_by(id=user_id).first() if user_id else None
             if user and user.farmer_profile:
                 lat = user.farmer_profile.last_latitude
@@ -333,12 +333,37 @@ async def process_voice_query(
                 if not target_district and user.farmer_profile.district:
                     target_district = user.farmer_profile.district
 
-        # If coordinates still None, fallback to district centroid coordinates (Warangal APMC default)
-        if lat is None or lng is None:
-            resolved_dist = target_district or payload.district or "Warangal"
-            lat, lng = resolve_mandi_coordinates(resolved_dist, resolved_dist, "Telangana")
+        if (lat is None or lng is None) and target_district:
+            lat, lng = resolve_mandi_coordinates(target_district, target_district, payload.state or "Telangana")
 
-        # Step 2.5a: Smart Selling Recommendation Engine for selling questions (e.g. "I have 20 quintals of tomatoes. Where should I sell them?")
+        # Never invent location if GPS, saved profile location, and district are all missing
+        if lat is None or lng is None:
+            ask_loc_msg = {
+                "te": "మీ సమీప మండి ధరలను చూపించడానికి దయచేసి మీ గ్రామం, పట్టణం, జిల్లా లేదా పిన్‌కోడ్ చెప్పండి (లేదా లొకేషన్ అనుమతి ఇవ్వండి).",
+                "hi": "आपके नजदीकी मंडी भाव दिखाने के लिए कृपया अपना गांव, शहर, जिला या पिन कोड बताएं (या लोकेशन अनुमति दें)।",
+                "en": "To show nearby mandi prices, please share your village, town, district, or PIN code (or enable location access)."
+            }.get(lang, "Please share your village, district, or PIN code to find nearby mandis.")
+            return {
+                "status": "needs_clarification",
+                "is_safe": True,
+                "is_fallback": False,
+                "response_text": ask_loc_msg,
+                "language": lang,
+                "crop_identified": target_crop,
+                "crop_source": "mandi_location_missing",
+                "is_ambiguous": True,
+                "clarification_prompt": ask_loc_msg,
+                "topic_identified": "mandi_market",
+                "model_used": "mandi-location-resolver",
+                "provider": "mandi-service",
+                "claims": [],
+                "evidence_sufficient": False,
+                "citations": [],
+                "warnings": [],
+                "follow_up_suggestions": ["Warangal", "Hyderabad", "Khammam", "Nizamabad"]
+            }
+
+        # Step 2.5a: Smart Selling Recommendation Engine for selling questions
         from app.services.smart_selling_service import smart_selling_service
         if smart_selling_service.is_selling_query(query_text):
             rec = smart_selling_service.get_recommendation(
@@ -381,7 +406,46 @@ async def process_voice_query(
                 "tts_playback_url": f"/api/v1/voice/tts-stream?text_hash={hashlib.sha256(ans_text.encode('utf-8')).hexdigest()[:16]}"
             }
 
-        # Discover nearby mandis with authentic AGMARKNET / data.gov.in prices
+        # Step 2.5b: Crop-agnostic nearby mandi prices when no crop was specified
+        if not target_crop:
+            nearby_all = mandi_price_service.get_nearby_mandis(
+                latitude=lat,
+                longitude=lng,
+                radius_km=100.0,
+                commodity=None,
+                db=db
+            )
+            overview = mandi_price_service.format_nearby_mandis_overview(
+                records=nearby_all.get("records", []),
+                radius_km=nearby_all.get("radius_km", 100.0),
+                language=lang
+            )
+            followups = (
+                ["టమోటా ధర ఎంత?", "మిరప ధరలు చూపించు"] if lang == "te"
+                else (["टमाटर का भाव क्या है?", "मिर्च मंडी भाव"] if lang == "hi"
+                else ["Tomato prices near me", "Chilli prices near me", "Cotton prices near me"])
+            )
+            return {
+                "status": overview.get("status", "answered"),
+                "is_safe": True,
+                "is_fallback": False,
+                "response_text": overview["text"],
+                "language": lang,
+                "crop_identified": None,
+                "crop_source": "nearby_mandi_overview",
+                "is_ambiguous": False,
+                "clarification_prompt": None,
+                "topic_identified": "mandi_market",
+                "model_used": "deterministic-mandi-overview",
+                "provider": "mandi-service",
+                "claims": [],
+                "evidence_sufficient": overview.get("status") == "answered",
+                "citations": overview.get("citations", ["data.gov.in / AGMARKNET Mandi Portal"]),
+                "warnings": [],
+                "follow_up_suggestions": followups
+            }
+
+        # Discover nearby mandis with authentic AGMARKNET / data.gov.in prices for target_crop
         nearby_data = mandi_price_service.get_nearby_mandis(
             latitude=lat,
             longitude=lng,

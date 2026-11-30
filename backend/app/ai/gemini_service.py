@@ -1034,8 +1034,8 @@ class GeminiService:
         arr_date = rec_data["arrival_date"]
         crop_disp = rec_data["crop"]
 
-        # If LLM client is configured, synthesize fluent advisory strictly anchored to these numbers
-        if self.client:
+        # If LLM client is configured and valid, synthesize fluent advisory strictly anchored to these numbers
+        if self.is_text_available():
             lang_prompt = {
                 "te": (
                     "సమాధానాన్ని ఖచ్చితంగా క్రింది ఆకృతిలో మాత్రమే ఇవ్వండి:\n"

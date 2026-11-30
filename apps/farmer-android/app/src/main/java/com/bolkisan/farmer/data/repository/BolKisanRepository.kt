@@ -760,9 +760,16 @@ class BolKisanRepository(private val context: Context) {
         attachedImagePath: String? = null,
         asrLatencyMs: Long? = null
     ): Result<VoiceAnswerDto> = withContext(Dispatchers.IO) {
+        val lowerQueryForMandi = queryText.lowercase()
+        val isMandiQuery = lowerQueryForMandi.contains("mandi") || lowerQueryForMandi.contains("market") ||
+            lowerQueryForMandi.contains("price") || lowerQueryForMandi.contains("sell") ||
+            lowerQueryForMandi.contains("మండి") || lowerQueryForMandi.contains("మార్కెట్") ||
+            lowerQueryForMandi.contains("ధర") || lowerQueryForMandi.contains("dharalu") ||
+            lowerQueryForMandi.contains("मंडी") || lowerQueryForMandi.contains("भाव") ||
+            lowerQueryForMandi.contains("bhav")
         val detectedCrop = explicitCrop
             ?: detectCropFromText(queryText)
-            ?: _historyFlow.value.lastOrNull { it.crop.isNotBlank() }?.crop
+            ?: if (isMandiQuery) null else _historyFlow.value.lastOrNull { it.crop.isNotBlank() }?.crop
 
         // If an image is attached, route directly to askQuestionWithAttachment to run on-device crop vision!
         if (attachedImagePath != null) {
