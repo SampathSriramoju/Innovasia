@@ -154,8 +154,6 @@ fun HomeScreen(
         voiceManager.stopSpeaking()
         voiceManager.setProcessingState()
         typedQuery = ""
-        attachedPhotoFile = null
-        attachedPhotoBitmap = null
         keyboardController?.hide()
         isLoading = true
 
@@ -172,6 +170,10 @@ fun HomeScreen(
             }
             isLoading = false
             if (res.isSuccess) {
+                // Clear photo attachment only after successful response
+                attachedPhotoFile = null
+                attachedPhotoBitmap = null
+
                 val ans = res.getOrNull()
                 val spokenText = ans?.responseText?.let { sanitizeForSpeech(it) } ?: ""
                 val latestId = repository.historyFlow.value.firstOrNull()?.id
@@ -273,7 +275,15 @@ fun HomeScreen(
                     }
                 }
                 attachedPhotoFile = file
-                val bm = BitmapFactory.decodeFile(file.absolutePath)
+                // Decode with sample size to prevent OutOfMemoryError on high-res photos
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+                var sampleSize = 1
+                while (boundsOpts.outWidth / sampleSize > 1024 || boundsOpts.outHeight / sampleSize > 1024) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val bm = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
                 attachedPhotoBitmap = bm?.asImageBitmap()
             } catch (e: Exception) {
                 Toast.makeText(context, "Could not load image", Toast.LENGTH_SHORT).show()
@@ -639,6 +649,29 @@ fun HomeScreen(
                                             color = Color.White.copy(alpha = 0.8f),
                                             fontWeight = FontWeight.SemiBold
                                         )
+                                    }
+                                    item.attachedImagePath?.let { path ->
+                                        val file = remember(path) { File(path) }
+                                        if (file.exists()) {
+                                            val imgBmp = remember(path) {
+                                                try {
+                                                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                                                    BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+                                                } catch (e: Exception) { null }
+                                            }
+                                            imgBmp?.let { bmp ->
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Image(
+                                                    bitmap = bmp,
+                                                    contentDescription = "Farmer attached photo",
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(130.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                )
+                                            }
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -1233,7 +1266,7 @@ fun HomeScreen(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = stateBg,
-                    modifier = Modifier.padding(bottom = 6.dp)
+                    modifier = Modifier.padding(bottom = 2.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1291,6 +1324,96 @@ fun HomeScreen(
                     }
                 }
 
+                // 2. ChatGPT-Style Image Attachment Preview Card (Above controls)
+                AnimatedVisibility(
+                    visible = attachedPhotoBitmap != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = CardWhite,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            attachedPhotoBitmap?.let { bmp ->
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = "Selected crop attachment",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (currentLang) {
+                                        "te" -> "పంట ఫొటో జతచేయబడింది"
+                                        "hi" -> "फसल की तस्वीर संलग्न"
+                                        else -> "Crop photo attached"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ForestGreenPrimary
+                                )
+                                Text(
+                                    text = when (currentLang) {
+                                        "te" -> "మైక్ నొక్కండి లేదా పంపండి"
+                                        "hi" -> "माइक दबाएं या भेजें"
+                                        else -> "Tap mic or send"
+                                    },
+                                    fontSize = 10.5.sp,
+                                    color = MutedSlate
+                                )
+                            }
+                            // Quick Send Button
+                            IconButton(
+                                onClick = { submitMessage(typedQuery) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Send,
+                                    contentDescription = "Send attachment",
+                                    tint = ForestGreenPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            // Remove Button
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFFEE2E2),
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable {
+                                        attachedPhotoFile = null
+                                        attachedPhotoBitmap = null
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove attached photo",
+                                        tint = Color(0xFFDC2626),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 3. Inline Text Input (Visible only when keyboard icon is toggled)
                 AnimatedVisibility(visible = isKeyboardOpen) {
                     Surface(
@@ -1336,17 +1459,17 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Central Voice Control Deck with Large Pulsing Mic
+                // 4. Central Voice Control Deck with Compact Animated Mic
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = CardWhite,
-                    shadowElevation = 12.dp,
+                    shadowElevation = 8.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1356,7 +1479,7 @@ fun HomeScreen(
                             color = MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(38.dp)
                                 .clickable { showAttachmentSheet = true }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1364,12 +1487,12 @@ fun HomeScreen(
                                     Icons.Default.Add,
                                     contentDescription = "Attach photo",
                                     tint = ForestGreenPrimary,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
 
-                        // Center: Large Animated Central Microphone Button
+                        // Center: Compact Animated Central Microphone Button
                         LargeCentralMicButton(
                             assistantState = assistantState,
                             rmsLevel = rmsLevel,
@@ -1382,7 +1505,7 @@ fun HomeScreen(
                             color = if (isKeyboardOpen) ForestGreenPrimary else MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(38.dp)
                                 .clickable { isKeyboardOpen = !isKeyboardOpen }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1390,7 +1513,7 @@ fun HomeScreen(
                                     Icons.Default.Keyboard,
                                     contentDescription = "Toggle Keyboard",
                                     tint = if (isKeyboardOpen) Color.White else ForestGreenPrimary,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -1617,28 +1740,28 @@ fun LargeCentralMicButton(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(110.dp)
+        modifier = Modifier.size(70.dp)
     ) {
         // Multi-layer glowing ripples when listening
         if (isListening) {
             Box(
                 modifier = Modifier
-                    .size(105.dp)
-                    .scale(pulseScale2 * (1f + rmsLevel * 0.2f))
+                    .size(68.dp)
+                    .scale(pulseScale2 * (1f + rmsLevel * 0.15f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.18f))
             )
             Box(
                 modifier = Modifier
-                    .size(95.dp)
-                    .scale(pulseScale1 * (1f + rmsLevel * 0.15f))
+                    .size(60.dp)
+                    .scale(pulseScale1 * (1f + rmsLevel * 0.12f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.30f))
             )
         } else if (isSpeaking) {
             Box(
                 modifier = Modifier
-                    .size(95.dp)
+                    .size(60.dp)
                     .scale(pulseScale1)
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.22f))
@@ -1650,17 +1773,17 @@ fun LargeCentralMicButton(
             shape = CircleShape,
             color = buttonColor,
             modifier = Modifier
-                .size(78.dp)
+                .size(54.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClick),
-            shadowElevation = 8.dp
+            shadowElevation = 6.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isProcessing) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(24.dp),
                         color = Color.White,
-                        strokeWidth = 3.dp
+                        strokeWidth = 2.5.dp
                     )
                 } else {
                     Icon(
@@ -1671,7 +1794,7 @@ fun LargeCentralMicButton(
                         },
                         contentDescription = if (isListening) "Stop Listening" else "Speak to Bol Kisan",
                         tint = Color.White,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }

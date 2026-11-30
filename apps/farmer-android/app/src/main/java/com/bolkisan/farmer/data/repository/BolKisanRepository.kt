@@ -2255,6 +2255,14 @@ class BolKisanRepository(private val context: Context) {
                         "$body\n\n$citationBox"
                     } else body
                 }
+                "offline_vision_unavailable" -> {
+                    val ticketStr = diag.ticketNumber ?: "PEND-AUTO"
+                    when (language) {
+                        "te" -> "📡 ఆన్‌లైన్ AI విజన్ సర్వర్‌కు కనెక్ట్ కాలేదు.\n• ఆఫ్‌లైన్ AI మోడల్స్ APK సైజు తగ్గించడానికి తీసివేయబడ్డాయి (ఆన్‌లైన్ ఫస్ట్ మోడ్).\n• టికెట్: #${ticketStr} సింక్ క్యూలో భద్రపరచబడింది.\n• ఇంటర్నెట్ లేదా సర్వర్ కనెక్ట్ అయిన వెంటనే Gemini AI ద్వారా పూర్తి విశ్లేషణ అందించబడుతుంది."
+                        "hi" -> "📡 ऑनलाइन AI विजन सर्वर से संपर्क नहीं हो सका।\n• ऐप का आकार छोटा रखने हेतु ऑफलाइन मॉडल हटा दिए गए हैं (ऑनलाइन-प्रथम मोड)।\n• टिकट: #${ticketStr} सिंक कतार में सुरक्षित है।\n• नेटवर्क जुड़ते ही Gemini AI द्वारा संपूर्ण विश्लेषण प्रदान किया जाएगा।"
+                        else -> "📡 Online AI Vision server unreachable.\n• Offline models were excluded to keep APK lightweight (online-first mode).\n• Ticket: #${ticketStr} queued for sync.\n• Full diagnosis will be automatically generated via Gemini AI once connected."
+                    }
+                }
                 else -> {
                     val severityLine = if (!diag.severity.isNullOrBlank()) "• తీవ్రత: ${diag.severity}\n" else ""
                     val preventionLine = if (!diag.prevention.isNullOrBlank()) "• ముందస్తు జాగ్రత్తలు: ${diag.prevention}\n" else ""
