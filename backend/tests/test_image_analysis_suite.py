@@ -156,7 +156,7 @@ TEST_CASES = [
 ]
 
 def run_image_audit():
-    img_dir = Path("knowledge-base/evaluation/test_images")
+    img_dir = (backend_dir.parent / "knowledge-base" / "evaluation" / "test_images") if (backend_dir.parent / "knowledge-base" / "evaluation" / "test_images").exists() else Path("knowledge-base/evaluation/test_images")
     results = []
     
     print("=" * 85)

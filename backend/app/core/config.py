@@ -1,9 +1,19 @@
+from pathlib import Path
 from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, model_validator
 
+_backend_dir = Path(__file__).resolve().parent.parent.parent
+_env_files = (
+    str(_backend_dir / ".env"),
+    str(_backend_dir.parent / ".env"),
+    ".env",
+    "backend/.env",
+    "../backend/.env"
+)
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=(".env", "backend/.env", "../backend/.env"), env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=_env_files, env_file_encoding="utf-8", extra="ignore")
 
     PROJECT_NAME: str = "Bol Kisan Agricultural AI Assistant"
     API_V1_STR: str = "/api/v1"
@@ -34,7 +44,7 @@ class Settings(BaseSettings):
 
     # AI & LLM
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "models/gemini-3.1-flash-lite"
     GEMINI_TEMPERATURE: float = 0.1
     GEMINI_MAX_OUTPUT_TOKENS: int = 2048
 

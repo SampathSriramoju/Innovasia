@@ -231,7 +231,9 @@ MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
 def sanitize_image_bytes(raw_bytes: bytes, content_type: str) -> Tuple[bytes, str]:
     """
     Validates JPEG/PNG formats via magic bytes, enforces max size (10MB),
-    and strips EXIF/ancillary metadata to ensure privacy and prevent metadata exploits.
+    applies EXIF orientation normalization so smartphone portrait photos are never sideways,
+    resizes gracefully to max 1920px preserving fine pathology micro-structures,
+    and strips GPS/personal metadata for privacy and security.
     """
     if len(raw_bytes) > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(
@@ -255,47 +257,38 @@ def sanitize_image_bytes(raw_bytes: bytes, content_type: str) -> Tuple[bytes, st
             detail="Invalid image format. Only JPEG and PNG crop leaf images are accepted."
         )
 
-    if is_jpeg:
-        # Strip EXIF (APP1: 0xFFE1) and Comments (0xFFFE) from JPEG stream
-        sanitized = bytearray(b'\xff\xd8')
-        pos = 2
-        length = len(raw_bytes)
-        while pos < length:
-            if raw_bytes[pos] != 0xff:
-                sanitized.extend(raw_bytes[pos:])
-                break
-            marker = raw_bytes[pos:pos+2]
-            if marker == b'\xff\xda': # Start of Scan - rest is pixel data
-                sanitized.extend(raw_bytes[pos:])
-                break
-            if pos + 4 > length:
-                break
-            segment_len = int.from_bytes(raw_bytes[pos+2:pos+4], 'big')
-            if marker in (b'\xff\xe1', b'\xff\xfe'): # Strip EXIF and Comments
-                pos += 2 + segment_len
-            else:
-                sanitized.extend(raw_bytes[pos:pos+2+segment_len])
-                pos += 2 + segment_len
-        return bytes(sanitized), "jpg"
+    try:
+        from PIL import ImageOps
+        pil_img = Image.open(io.BytesIO(raw_bytes))
+        # 1. Physically transpose pixels according to EXIF orientation tag before stripping tags!
+        # Prevents smartphone photos from being rotated 90/270 degrees sideways when sent to Gemini Vision.
+        pil_img = ImageOps.exif_transpose(pil_img)
 
-    else: # PNG
-        # Strip non-critical chunks: eXIf, tEXt, zTXt, iTXt
-        signature = b'\x89PNG\r\n\x1a\n'
-        sanitized = bytearray(signature)
-        pos = len(signature)
-        length = len(raw_bytes)
-        while pos + 8 <= length:
-            chunk_len = int.from_bytes(raw_bytes[pos:pos+4], 'big')
-            chunk_type = raw_bytes[pos+4:pos+8]
-            total_chunk_size = 4 + 4 + chunk_len + 4
-            if pos + total_chunk_size > length:
-                break
-            if chunk_type in (b'eXIf', b'tEXt', b'zTXt', b'iTXt'):
-                pos += total_chunk_size
-            else:
-                sanitized.extend(raw_bytes[pos:pos+total_chunk_size])
-                pos += total_chunk_size
-        return bytes(sanitized), "png"
+        # Ensure standard RGB color space
+        if pil_img.mode != "RGB":
+            pil_img = pil_img.convert("RGB")
+
+        # 2. Limit maximum dimension to 1920px (Lanczos downsampling)
+        # Keeps fine fungal spores, leaf curl veins, and necrotic margins crisp while keeping payload optimal
+        max_dim = 1920
+        w, h = pil_img.size
+        if max(w, h) > max_dim:
+            scale = max_dim / float(max(w, h))
+            new_w, new_h = max(1, int(w * scale)), max(1, int(h * scale))
+            pil_img = pil_img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+        out_buf = io.BytesIO()
+        if is_png:
+            pil_img.save(out_buf, format="PNG", optimize=True)
+            return out_buf.getvalue(), "png"
+        else:
+            # JPEG Quality 92 preserves diagnostic textures without high-frequency compression artifacts
+            pil_img.save(out_buf, format="JPEG", quality=92, optimize=True)
+            return out_buf.getvalue(), "jpg"
+
+    except Exception as e:
+        logger.warning(f"PIL sanitization failed ({e}); falling back to raw stream.")
+        return raw_bytes, ("jpg" if is_jpeg else "png")
 
 
 @router.post("/diagnose")
@@ -550,11 +543,11 @@ async def diagnose_crop_disease(
             }
 
         # Step 3: Check Confidence & Thresholding
-        # Ambiguous or Low Confidence (< 0.78) -> Auto Escalation
-        if diag_res.status == "escalated" or diag_res.confidence < 0.78:
+        # Ambiguous, Differential Ambiguity, or Low Confidence (< 0.78) -> Intelligent Abstention & Officer Escalation
+        if diag_res.status in ["escalated", "abstention", "differential_ambiguity"] or diag_res.confidence < 0.78:
             crop_str = crop_name.strip() if crop_name else diag_res.crop_name
             crop_obj = db.query(Crop).filter(Crop.name_en.ilike(f"%{crop_str}%")).first() if crop_str else None
-            ticket_num = f"ESC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+            ticket_num = diag_res.ticket_number or f"ESC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
             escalation_reason = f"Uncertain Disease Diagnosis ({diag_res.primary_diagnosis or 'Ambiguous Symptoms'}, confidence: {round(diag_res.confidence * 100, 1)}%)"
             notes_transcript = farmer_notes or f"Multimodal crop photo inspection for {crop_str} (Confidence: {round(diag_res.confidence * 100, 1)}%, Entropy: {diag_res.entropy})"
@@ -585,26 +578,25 @@ async def diagnose_crop_disease(
             db.refresh(ticket)
 
             if user_lang == "hi":
-                esc_disease = f"संदिग्ध रोग: {diag_res.primary_diagnosis or 'अस्पष्ट लक्षण'}"
-                esc_treatment = "लक्षण स्पष्ट नहीं होने के कारण कृषि विस्तार अधिकारी (MAO) की समीक्षा हेतु भेजा गया है। शीघ्र समाधान उपलब्ध कराया जाएगा।"
-                esc_msg = "निदान विश्वसनीयता 78% से कम है। मंडल कृषि अधिकारी के लिए निरीक्षण टिकट स्वचालित रूप से बनाया गया है।"
+                esc_disease = f"अतिरिक्त जानकारी आवश्यक: {diag_res.primary_diagnosis or 'अस्पष्ट लक्षण'}"
+                esc_msg = "सटीक वर्गीकरण हेतु अधिक दृश्य साक्ष्य आवश्यक हैं। कृषि अधिकारी (MAO) की समीक्षा हेतु टिकट दर्ज कर दिया गया है।"
             elif user_lang == "en":
-                esc_disease = f"Suspected Pathology: {diag_res.primary_diagnosis or 'Ambiguous Symptoms'}"
-                esc_treatment = "Due to symptom ambiguity, this case has been escalated to your Mandal Agricultural Extension Officer (MAO) for inspection."
-                esc_msg = "Diagnosis confidence is below 78% or visually ambiguous. An inspection ticket has been automatically created for the Mandal Agricultural Extension Officer."
+                esc_disease = f"Additional Evidence Required: {diag_res.primary_diagnosis or 'Ambiguous Symptoms'}"
+                esc_msg = "Symptom ambiguity requires additional foliage evidence. An inspection ticket has been created for your Agricultural Officer."
             else:
-                esc_disease = f"అనుమానిత తెగులు: {diag_res.primary_diagnosis or 'స్పష్టత లేని లక్షణాలు'}"
-                esc_treatment = "లక్షణాలు స్పష్టంగా లేనందున వ్యవసాయ అధికారి (MAO) పరిశీలనకు పంపబడింది. ఫీల్డ్ విజిట్ త్వరలో జరుగుతుంది."
-                esc_msg = "రోగ నిర్ధారణ విశ్వసనీయత 78% కంటే తక్కువగా ఉంది. మండల వ్యవసాయ విస్తరణ అధికారి పరిశీలనకు టికెట్ సృష్టించబడింది."
+                esc_disease = f"అదనపు సమాచారం అవసరం: {diag_res.primary_diagnosis or 'స్పష్టత లేని లక్షణాలు'}"
+                esc_msg = "స్పష్టమైన నిర్ధారణకు అదనపు ఫోటోలు అవసరం. మండల వ్యవసాయ విస్తరణ అధికారి పరిశీలనకు టికెట్ సృష్టించబడింది."
 
             return {
                 "status": "escalated",
                 "is_escalated": True,
+                "is_abstention": True,
+                "abstention_recommended": True,
                 "confidence": diag_res.confidence,
                 "entropy": diag_res.entropy,
                 "disease_name": esc_disease,
                 "symptoms": diag_res.visible_symptoms or escalation_reason,
-                "treatment": esc_treatment,
+                "treatment": diag_res.farmer_explanation,
                 "citations": [f"Ticket #{ticket.ticket_number}", "PJTSAU Advisory Protocol"],
                 "ticket_id": ticket.id,
                 "ticket_number": ticket.ticket_number,

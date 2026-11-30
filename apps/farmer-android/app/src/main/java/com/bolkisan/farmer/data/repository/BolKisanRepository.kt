@@ -1489,7 +1489,12 @@ class BolKisanRepository(private val context: Context) {
             }
 
             val isOnlineNow = isOnline.value && NetworkObserver.isNetworkAvailable(context)
-            val originType = if (isOnlineNow) "online" else "offline_vision"
+            val isActuallyOnlineDiagnosis = isOnlineNow && _isServerReachable.value && 
+                diag.status != "offline_vision_unavailable" && 
+                diag.mode != com.bolkisan.farmer.domain.vision.VisionModeIndicator.IMAGE_ANALYSIS_PENDING.label &&
+                diag.mode != com.bolkisan.farmer.domain.vision.VisionModeIndicator.OFFLINE_IMAGE_ANALYSIS_UNAVAILABLE.label &&
+                !diag.isOfflineSyncPending
+            val originType = if (isActuallyOnlineDiagnosis) "online" else "offline_vision"
 
             val answerDto = VoiceAnswerDto(
                 status = diag.status ?: "diagnosed",
@@ -1500,7 +1505,7 @@ class BolKisanRepository(private val context: Context) {
                 citations = answerCitations,
                 warnings = emptyList(),
                 cropIdentified = resolvedCropName,
-                cropSource = if (isOnlineNow) "gemini_vision" else "on_device_vision",
+                cropSource = if (isActuallyOnlineDiagnosis) "gemini_vision" else "on_device_vision",
                 followUpSuggestions = followUps
             )
 
@@ -2250,6 +2255,21 @@ class BolKisanRepository(private val context: Context) {
                         "te" -> "🔍 వ్యాధి లక్షణాలు స్పష్టంగా నిర్ధారించబడలేదు. దయచేసి వ్యాధి సోకిన ఆకును దగ్గరగా ఉంచి మరియొక స్పష్టమైన ఫోటో తీయండి, లేదా వ్యవసాయ అధికారిని సంప్రదించండి."
                         "hi" -> "🔍 इस चित्र से रोग के लक्षणों की पुष्टि निश्चित रूप से नहीं हो सकी। कृपया प्रभावित पत्ती का अधिक स्पष्ट चित्र लें या कृषि अधिकारी से सलाह लें।"
                         else -> "🔍 Visual symptoms could not be diagnosed with certainty. Please provide a closer, clearer leaf photograph or consult your Agricultural Extension Officer."
+                    }
+                    if (!com.bolkisan.farmer.domain.OfflineKnowledgeFormatter.hasCitationBox(body)) {
+                        "$body\n\n$citationBox"
+                    } else body
+                }
+                "abstention", "differential_ambiguity" -> {
+                    val obsText = diag.symptoms ?: "ఆకులపై మచ్చలు లేదా మార్పులు"
+                    val ticketPart = if (!diag.ticketNumber.isNullOrBlank()) "\n• మండల వ్యవసాయ అధికారి (MAO) పరిశీలన టికెట్: #${diag.ticketNumber}" else ""
+                    val ticketPartHi = if (!diag.ticketNumber.isNullOrBlank()) "\n• कृषि अधिकारी (MAO) टिकट संख्या: #${diag.ticketNumber}" else ""
+                    val ticketPartEn = if (!diag.ticketNumber.isNullOrBlank()) "\n• Agricultural Officer Inspection Ticket: #${diag.ticketNumber}" else ""
+
+                    val body = diag.treatment ?: when (language) {
+                        "te" -> "🔍 వ్యాధి నిర్ధారణ స్పష్టత కోసం అదనపు సమాచారం అవసరం (${resolvedCropName}):\n• గమనించిన లక్షణాలు: ${obsText}\n• రైతు సూచన:\n  1. దయచేసి వ్యాధి సోకిన ఆకు పైభాగం మరియు వెనుక భాగాన్ని దగ్గరగా స్పష్టంగా ఫోటో తీయండి.\n  2. మొత్తం మొక్క లేదా కొమ్మలు కనిపించేలా మరొక ఫోటో తీయండి.${ticketPart}"
+                        "hi" -> "🔍 सटीक निदान हेतु अतिरिक्त जानकारी आवश्यक है (${resolvedCropName}):\n• देखे गए लक्षण: ${obsText}\n• किसान सलाह:\n  1. कृपया प्रभावित पत्ती की ऊपरी व निचली दोनों सतहों की स्पष्ट तस्वीर लें।\n  2. पूरे पौधे का फैलाव दिखाते हुए एक तस्वीर लें।${ticketPartHi}"
+                        else -> "🔍 Additional Diagnostic Evidence Required (${resolvedCropName}):\n• Observed Symptoms: ${obsText}\n• Farmer Action Steps:\n  1. Please upload a clear close-up of both the upper and lower leaf surfaces.\n  2. Photograph the whole plant showing branch and symptom distribution.${ticketPartEn}"
                     }
                     if (!com.bolkisan.farmer.domain.OfflineKnowledgeFormatter.hasCitationBox(body)) {
                         "$body\n\n$citationBox"

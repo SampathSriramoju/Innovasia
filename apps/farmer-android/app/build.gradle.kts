@@ -28,7 +28,7 @@ android {
             useSupportLibrary = true
         }
 
-        val devBackendIp = (project.findProperty("devBackendIp") as? String) ?: "10.0.2.2"
+        val devBackendIp = (project.findProperty("devBackendIp") as? String) ?: "192.168.0.150"
         buildConfigField("String", "DEV_BACKEND_IP", "\"$devBackendIp\"")
         buildConfigField("String", "PROD_API_BASE_URL", "\"https://api.bolkisan.gov.in/api/v1/\"")
         buildConfigField("String", "DEFAULT_API_BASE_URL", "\"http://$devBackendIp:8000/api/v1/\"")
@@ -36,7 +36,7 @@ android {
 
     buildTypes {
         debug {
-            val devBackendIp = (project.findProperty("devBackendIp") as? String) ?: "10.0.2.2"
+            val devBackendIp = (project.findProperty("devBackendIp") as? String) ?: "192.168.0.150"
             buildConfigField("Boolean", "IS_PRODUCTION", "false")
             buildConfigField("String", "CONFIGURED_API_BASE_URL", "\"http://$devBackendIp:8000/api/v1/\"")
         }

@@ -1242,7 +1242,7 @@ class CropVisionEngine:
                     citations=citations
                 ), quality
 
-            # Sub-case A3: Ambiguous or Low Confidence (< 0.78) -> Escalation
+            # Sub-case A3: Ambiguous or Low Confidence (< 0.78) -> Intelligent Abstention & Escalation
             conf = float(vision_res.get("confidence", 0.60))
             is_ambiguous = vision_res.get("is_ambiguous", False) or conf < 0.78
             if is_ambiguous:
@@ -1256,12 +1256,8 @@ class CropVisionEngine:
                 elif detected_c == "Tomato" and any(w in suspected.lower() for w in ["cotton", "rice", "blast", "pink bollworm", "sheath"]):
                     suspected = "Early Blight / Late Blight"
 
-                obs = vision_res.get("visual_observations", "Symptoms are visually inconclusive.")
-                reason = vision_res.get("uncertainty_reason") or "Visual symptoms lack distinguishing diagnostic markers"
-                follow_ups = vision_res.get("follow_up_questions") or [
-                    "ఈ లక్షణాలు మొదట ఎప్పుడు ప్రారంభమయ్యాయి?",
-                    "లక్షణాలు ఆకులకు మాత్రమే పరిమితమా లేదా కాండానికి కూడా వ్యాపించాయా?"
-                ]
+                obs = vision_res.get("visual_observations", "Symptoms are visually inconclusive from this single photograph.")
+                reason = vision_res.get("uncertainty_reason") or "Visual symptoms lack distinguishing hallmarks to conclusively separate pathology from look-alike conditions."
 
                 candidates = []
                 for diff in vision_res.get("differential_candidates", []):
@@ -1295,8 +1291,59 @@ class CropVisionEngine:
                             if len(candidates) >= 2:
                                 break
 
+                # Multilingual Abstention Explanation (Phase 7 - Never fabricate when uncertain)
+                ticket_seed = f"ESC-{uuid.uuid4().hex[:6].upper()}"
+                if language == "te":
+                    abstention_explanation = (
+                        f"🔍 వ్యాధి నిర్ధారణ స్పష్టత కోసం అదనపు సమాచారం అవసరం ({detected_c}):\n"
+                        f"• గమనించిన లక్షణాలు: {obs}\n"
+                        f"• ప్రాథమిక అనుమానం: {suspected}\n"
+                        f"• కారణం: {reason}\n"
+                        f"• రైతు సూచన (తప్పుడు మందుల వాడకం నివారించడానికి):\n"
+                        f"  1. దయచేసి వ్యాధి సోకిన ఆకు పైభాగం మరియు వెనుక భాగాన్ని దగ్గరగా స్పష్టంగా ఫోటో తీయండి.\n"
+                        f"  2. మొత్తం మొక్క లేదా కొమ్మలు కనిపించేలా మరొక ఫోటో తీయండి.\n"
+                        f"  3. మండల వ్యవసాయ అధికారి (MAO) పరిశీలనకు టికెట్ #{ticket_seed} సమర్పించబడింది."
+                    )
+                    abstention_questions = [
+                        "ఆకుల వెనుక వైపు పురుగులు, సాలెపురుగుల గూడు లేదా పొడి కనిపిస్తోందా?",
+                        "ఈ లక్షణాలు మొదట ఏ ఆకులపై ప్రారంభమయ్యాయి (కింద ఆకులా లేక పై ఆకులా)?",
+                        "మొక్క కొమ్మలు లేదా కాండంపై నల్లటి మచ్చలు ఉన్నాయా?"
+                    ]
+                elif language == "hi":
+                    abstention_explanation = (
+                        f"🔍 सटीक निदान हेतु अतिरिक्त जानकारी आवश्यक है ({detected_c}):\n"
+                        f"• देखे गए लक्षण: {obs}\n"
+                        f"• संभावित रोग: {suspected}\n"
+                        f"• कारण: {reason}\n"
+                        f"• किसान सलाह (गलत कीटनाशक छिड़काव से बचाव हेतु):\n"
+                        f"  1. कृपया प्रभावित पत्ती की ऊपरी व निचली दोनों सतहों की पास से स्पष्ट तस्वीर लें।\n"
+                        f"  2. पूरे पौधे का फैलाव दिखाते हुए एक तस्वीर लें।\n"
+                        f"  3. कृषि अधिकारी (MAO) की समीक्षा हेतु टिकट #{ticket_seed} दर्ज कर दिया गया है।"
+                    )
+                    abstention_questions = [
+                        "क्या पत्तियों की निचली सतह पर जाले या बारीक कीड़े दिखाई दे रहे हैं?",
+                        "लक्षण पहले निचली पत्तियों पर शुरू हुए या ऊपरी नई पत्तियों पर?",
+                        "क्या तने पर काले या भूरे धब्बे दिखाई दे रहे हैं?"
+                    ]
+                else:
+                    abstention_explanation = (
+                        f"🔍 Additional Diagnostic Evidence Required ({detected_c}):\n"
+                        f"• Observed Symptoms: {obs}\n"
+                        f"• Differential Suspects: {suspected}\n"
+                        f"• Reason for Uncertainty: {reason}\n"
+                        f"• Farmer Action Steps (Preventing Crop Damage & Chemical Misuse):\n"
+                        f"  1. Please upload a clear close-up of both the upper and lower leaf surfaces.\n"
+                        f"  2. Capture a photo of the whole plant showing branch and symptom distribution.\n"
+                        f"  3. An inspection ticket #{ticket_seed} has been created for your Agricultural Officer."
+                    )
+                    abstention_questions = [
+                        "Are webbing, tiny mites, or powdery growth visible on the underside of the leaves?",
+                        "Did symptoms begin on the lower older leaves or top young growth?",
+                        "Are dark lesions visible on the plant stems or nodes?"
+                    ]
+
                 return DiagnosisResult(
-                    status="escalated",
+                    status="abstention",
                     is_escalated=True,
                     confidence=conf,
                     entropy=0.85,
@@ -1306,9 +1353,10 @@ class CropVisionEngine:
                     pathology_type=vision_res.get("pathology_type", "Indeterminate"),
                     visible_symptoms=obs,
                     differential_candidates=candidates,
-                    follow_up_questions=follow_ups,
-                    farmer_explanation=f"అనుమానిత లక్షణాలు: {suspected}\nపరిశీలన: {obs}\nకారణం: {reason}",
+                    follow_up_questions=abstention_questions,
+                    farmer_explanation=abstention_explanation,
                     image_url="",
+                    ticket_number=ticket_seed,
                     citations=[{"collection_id": "KB04", "document_id": "PJTSAU-ESC", "source_org": "PJTSAU Advisory Protocol"}]
                 ), quality
 

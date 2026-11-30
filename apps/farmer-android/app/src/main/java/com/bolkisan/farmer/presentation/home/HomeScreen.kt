@@ -103,6 +103,8 @@ fun HomeScreen(
     // Attached Image State for Disease Diagnosis Workflow
     var attachedPhotoFile by remember { mutableStateOf<File?>(null) }
     var attachedPhotoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var cameraPhotoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var cameraTempFile by remember { mutableStateOf<File?>(null) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showBackendSettingsSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -244,25 +246,62 @@ fun HomeScreen(
         }
     }
 
-    // Camera Launcher for Photo Attachment
-    val takePhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            try {
-                val file = File(context.cacheDir, "bolkisan_photo_${System.currentTimeMillis()}.jpg")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                }
-                attachedPhotoFile = file
-                attachedPhotoBitmap = bitmap.asImageBitmap()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Could not capture image", Toast.LENGTH_SHORT).show()
+    // Normalizes EXIF orientation and scales photo keeping diagnostic micro-details intact
+    fun normalizeImageOrientationAndScale(file: File): Bitmap? {
+        return try {
+            val exif = android.media.ExifInterface(file.absolutePath)
+            val orientation = exif.getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL
+            )
+            val rotationDegrees = when (orientation) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
             }
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+            var sampleSize = 1
+            while (boundsOpts.outWidth / sampleSize > 1920 || boundsOpts.outHeight / sampleSize > 1920) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
+
+            val orientedBitmap = if (rotationDegrees != 0f) {
+                val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees) }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            } else {
+                decoded
+            }
+
+            // Save normalized high-fidelity image back to file so backend receives properly oriented full-detail image
+            FileOutputStream(file).use { out ->
+                orientedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            orientedBitmap
+        } catch (e: Exception) {
+            try {
+                BitmapFactory.decodeFile(file.absolutePath)
+            } catch (ex: Exception) { null }
         }
     }
 
-    // Gallery Launcher for Photo Attachment
+    // Camera Launcher for High-Fidelity Full-Resolution Photo Attachment
+    val takePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && cameraTempFile != null) {
+            val file = cameraTempFile!!
+            val bm = normalizeImageOrientationAndScale(file)
+            attachedPhotoFile = file
+            attachedPhotoBitmap = bm?.asImageBitmap()
+        }
+    }
+
+    // Gallery Launcher for High-Fidelity Photo Attachment with EXIF Normalization
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -274,16 +313,8 @@ fun HomeScreen(
                         input.copyTo(out)
                     }
                 }
+                val bm = normalizeImageOrientationAndScale(file)
                 attachedPhotoFile = file
-                // Decode with sample size to prevent OutOfMemoryError on high-res photos
-                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
-                var sampleSize = 1
-                while (boundsOpts.outWidth / sampleSize > 1024 || boundsOpts.outHeight / sampleSize > 1024) {
-                    sampleSize *= 2
-                }
-                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                val bm = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
                 attachedPhotoBitmap = bm?.asImageBitmap()
             } catch (e: Exception) {
                 Toast.makeText(context, "Could not load image", Toast.LENGTH_SHORT).show()
@@ -1264,60 +1295,60 @@ fun HomeScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = stateBg,
                     modifier = Modifier.padding(bottom = 2.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(5.dp)
                                 .clip(CircleShape)
                                 .background(stateFg)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = stateText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = stateFg
                         )
                         if (assistantState == AssistantState.ERROR) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when (currentLang) {
                                     "te" -> "మళ్ళీ ప్రయత్నించండి"
                                     "hi" -> "पुनः प्रयास करें"
                                     else -> "Retry"
                                 },
-                                fontSize = 10.5.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFFDC2626),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color.White.copy(alpha = 0.8f))
                                     .clickable { handleMicTapped() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                             if (isOfflineModelMissing) {
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = when (currentLang) {
                                         "te" -> "సెట్టింగ్స్"
                                         "hi" -> "सेटिंग्स"
                                         else -> "Settings"
                                     },
-                                    fontSize = 10.5.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF14532D),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(Color(0xFFDCFCE7))
                                         .clickable { voiceManager.openSpeechSettings() }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
                         }
@@ -1459,17 +1490,18 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Central Voice Control Deck with Compact Animated Mic
+                // 4. Central Voice Control Deck with Compact Animated Mic (Sleek Space-Optimized Bar)
                 Surface(
+                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                     modifier = Modifier.fillMaxWidth(),
                     color = CardWhite,
-                    shadowElevation = 8.dp,
+                    shadowElevation = 4.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                            .padding(horizontal = 24.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1479,7 +1511,7 @@ fun HomeScreen(
                             color = MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(32.dp)
                                 .clickable { showAttachmentSheet = true }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1487,7 +1519,7 @@ fun HomeScreen(
                                     Icons.Default.Add,
                                     contentDescription = "Attach photo",
                                     tint = ForestGreenPrimary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1505,7 +1537,7 @@ fun HomeScreen(
                             color = if (isKeyboardOpen) ForestGreenPrimary else MintCreamBg,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(32.dp)
                                 .clickable { isKeyboardOpen = !isKeyboardOpen }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1513,7 +1545,7 @@ fun HomeScreen(
                                     Icons.Default.Keyboard,
                                     contentDescription = "Toggle Keyboard",
                                     tint = if (isKeyboardOpen) Color.White else ForestGreenPrimary,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }
@@ -1615,7 +1647,19 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .clickable {
                             showAttachmentSheet = false
-                            takePhotoLauncher.launch(null)
+                            try {
+                                val photoFile = File(context.cacheDir, "bolkisan_camera_${System.currentTimeMillis()}.jpg")
+                                cameraTempFile = photoFile
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    photoFile
+                                )
+                                cameraPhotoUri = uri
+                                takePhotoLauncher.launch(uri)
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Could not open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+                            }
                         }
                 ) {
                     Row(
@@ -1740,20 +1784,20 @@ fun LargeCentralMicButton(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(70.dp)
+        modifier = Modifier.size(52.dp)
     ) {
         // Multi-layer glowing ripples when listening
         if (isListening) {
             Box(
                 modifier = Modifier
-                    .size(68.dp)
+                    .size(50.dp)
                     .scale(pulseScale2 * (1f + rmsLevel * 0.15f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.18f))
             )
             Box(
                 modifier = Modifier
-                    .size(60.dp)
+                    .size(44.dp)
                     .scale(pulseScale1 * (1f + rmsLevel * 0.12f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.30f))
@@ -1761,7 +1805,7 @@ fun LargeCentralMicButton(
         } else if (isSpeaking) {
             Box(
                 modifier = Modifier
-                    .size(60.dp)
+                    .size(44.dp)
                     .scale(pulseScale1)
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.22f))
@@ -1773,17 +1817,17 @@ fun LargeCentralMicButton(
             shape = CircleShape,
             color = buttonColor,
             modifier = Modifier
-                .size(54.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClick),
-            shadowElevation = 6.dp
+            shadowElevation = 4.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isProcessing) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                         color = Color.White,
-                        strokeWidth = 2.5.dp
+                        strokeWidth = 2.dp
                     )
                 } else {
                     Icon(
@@ -1794,7 +1838,7 @@ fun LargeCentralMicButton(
                         },
                         contentDescription = if (isListening) "Stop Listening" else "Speak to Bol Kisan",
                         tint = Color.White,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

@@ -33,19 +33,22 @@ class GeminiService:
         "models/gemini-3.1-flash-lite",
         "models/gemini-3.1-flash-image",
         # Fallback short names
+        "gemini-3.1-flash-lite",
         "gemini-3.5-flash",
         "gemini-3.8-flash",
-        "gemini-3.1-flash-lite",
         # Legacy names kept for validation bypass
         "gemini-2.0-flash",
         "gemini-2.5-flash",
     }
 
     def __init__(self):
-        configured = settings.GEMINI_MODEL or "models/gemini-3.5-flash"
+        configured = settings.GEMINI_MODEL or "models/gemini-3.1-flash-lite"
+        # If legacy discontinued model is configured, upgrade automatically to verified models
+        if "2.0-flash" in configured or "2.5-flash" in configured:
+            configured = "models/gemini-3.1-flash-lite"
         # Normalize: if no "models/" prefix and name matches known pattern, add it
         if not configured.startswith("models/") and not configured.startswith("gemini-"):
-            configured = "models/gemini-3.5-flash"
+            configured = "models/gemini-3.1-flash-lite"
         # Warn if model is not in the known-good set, but don't block it
         # (new models may be added by Google after this code was written)
         if configured not in self._KNOWN_GOOD_MODELS:
