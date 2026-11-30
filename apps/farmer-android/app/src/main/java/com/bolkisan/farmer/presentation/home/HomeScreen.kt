@@ -98,6 +98,7 @@ fun HomeScreen(
     var typedQuery by remember { mutableStateOf("") }
     var isKeyboardOpen by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var lastSubmitError by remember { mutableStateOf<String?>(null) }
 
     // Attached Image State for Disease Diagnosis Workflow
     var attachedPhotoFile by remember { mutableStateOf<File?>(null) }
@@ -154,6 +155,7 @@ fun HomeScreen(
 
         voiceManager.stopSpeaking()
         voiceManager.setProcessingState()
+        lastSubmitError = null
         val savedQuery = typedQuery
         typedQuery = ""
         keyboardController?.hide()
@@ -172,6 +174,7 @@ fun HomeScreen(
             }
             isLoading = false
             if (res.isSuccess) {
+                lastSubmitError = null
                 // Clear photo attachment only after successful response
                 attachedPhotoFile = null
                 attachedPhotoBitmap = null
@@ -186,6 +189,7 @@ fun HomeScreen(
                 typedQuery = savedQuery
                 voiceManager.setReadyState()
                 val errMsg = res.exceptionOrNull()?.message ?: strings.errorAnswer
+                lastSubmitError = errMsg
                 Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
             }
         }
@@ -1056,6 +1060,77 @@ fun HomeScreen(
                     }
                 }
 
+                // 1b. Inline Submission / Image Analysis Error Banner with Retry
+                AnimatedVisibility(
+                    visible = lastSubmitError != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFEF2F2),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = "Error",
+                                tint = Color(0xFFDC2626),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = lastSubmitError.orEmpty(),
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF991B1B),
+                                maxLines = 2,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFDC2626),
+                                modifier = Modifier.clickable {
+                                    submitMessage(typedQuery)
+                                }
+                            ) {
+                                Text(
+                                    text = when (currentLang) {
+                                        "te" -> "మళ్ళీ ప్రయత్నించండి"
+                                        "hi" -> "पुनः प्रयास करें"
+                                        else -> "Retry"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            IconButton(
+                                onClick = { lastSubmitError = null },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Dismiss error",
+                                    tint = Color(0xFF991B1B),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 2. ChatGPT-Style Image Attachment Preview Card (Above controls)
                 AnimatedVisibility(
                     visible = attachedPhotoBitmap != null,
@@ -1131,6 +1206,7 @@ fun HomeScreen(
                                     .clickable {
                                         attachedPhotoFile = null
                                         attachedPhotoBitmap = null
+                                        lastSubmitError = null
                                     }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {

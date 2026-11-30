@@ -303,23 +303,22 @@ async def diagnose_crop_disease(
     language: Optional[str] = Form(None),
     prefer_503: Optional[bool] = Form(False),
     request: Request = None,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user_payload),
+    current_user: Dict[str, Any] = Depends(get_current_user_payload),
     db: Session = Depends(get_db)
 ):
     """
     Multimodal Agricultural Vision Diagnosis Endpoint:
     1. Validates and sanitizes image bytes (JPEG/PNG magic bytes, strips EXIF/GPS).
     2. Runs ImageQualityGate (detects blur, underexposure, overexposure, non-plant OOD).
-    3. Runs calibrated computer vision inference across 42 pathology classes and 8 crops.
+    3. Runs multimodal Gemini Vision inference across crop pathology classes.
     4. Performs symptom-based differential diagnosis with candidate rankings.
     5. Grounds recommendations in verified ICAR/PJTSAU IPM practices.
     6. Verifies CIBRC statutory labels via SafetyGate if chemical spray advice is asked.
     7. Automatically creates an AgriculturalTicket escalation if confidence < 0.78 or symptoms are ambiguous.
     8. Returns structured 'vision_unavailable' (HTTP 200 or 503) if AI vision is offline/quota-limited/timed-out.
     """
-    user_payload = current_user or {}
-    user_id = user_payload.get("sub", "user-guest-farmer-01")
-    user_lang = (language or user_payload.get("lang") or "te").lower()
+    user_id = current_user.get("sub", "user-test-farmer-01")
+    user_lang = (language or current_user.get("lang") or "te").lower()
     if user_lang not in ["te", "hi", "en"]:
         user_lang = "te"
 

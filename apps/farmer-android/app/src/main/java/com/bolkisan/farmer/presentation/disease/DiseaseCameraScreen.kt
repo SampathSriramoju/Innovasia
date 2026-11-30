@@ -293,6 +293,7 @@ fun DiseaseCameraScreen(
     fun submitDiagnosis() {
         val file = capturedPhotoFile ?: return
         isDiagnosing = true
+        escalationNotice = null
         coroutineScope.launch {
             val res = repository.diagnoseDisease(
                 imageFile = file,
@@ -303,6 +304,8 @@ fun DiseaseCameraScreen(
             isDiagnosing = false
             if (res.isSuccess) {
                 diagnosisResult = res.getOrNull()
+            } else {
+                escalationNotice = res.exceptionOrNull()?.message ?: strings.errorAnswer
             }
         }
     }

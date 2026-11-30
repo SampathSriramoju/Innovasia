@@ -1526,11 +1526,12 @@ class BolKisanRepository(private val context: Context) {
 
             Result.success(answerDto)
         } else {
-            val errorMsg = when (currentLanguage) {
-                "te" -> "చిత్ర విశ్లేషణ పూర్తి కాలేదు. దయచేసి స్పష్టమైన ఫోటోతో మళ్లీ ప్రయత్నించండి."
-                "hi" -> "चित्र विश्लेषण पूरा नहीं हो सका। कृपया स्पष्ट तस्वीर के साथ पुनः प्रयास करें।"
-                else -> "Image analysis could not be completed. Please retry with a clear photo."
+            val fallbackMsg = when (currentLanguage) {
+                "te" -> "చిత్ర విశ్లేషణ పూర్తి కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి."
+                "hi" -> "चित्र विश्लेषण पूरा नहीं हो सका। कृपया पुनः प्रयास करें।"
+                else -> "Image analysis could not be completed. Please tap Retry."
             }
+            val errorMsg = diagResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: fallbackMsg
             Result.failure(Exception(errorMsg))
         }
     }
@@ -1570,8 +1571,18 @@ class BolKisanRepository(private val context: Context) {
 
                 if (response.isSuccessful && response.body() != null) {
                     _isServerReachable.value = true
-                    _isGeminiVisionAvailable.value = true
                     val onlineDto = response.body()!!
+                    if (onlineDto.status == "vision_unavailable") {
+                        _isGeminiVisionAvailable.value = false
+                        val visionUnavailableMsg = when (currentLanguage) {
+                            "te" -> "AI విజన్ సేవ ప్రస్తుతం అందుబాటులో లేదు. దయచేసి కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
+                            "hi" -> "AI विज़न सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।"
+                            else -> "AI Vision service is currently unavailable. Please tap Retry in a moment."
+                        }
+                        Log.w("BolKisanRepo", "Online vision returned vision_unavailable: ${onlineDto.message}")
+                        return@withContext Result.failure(Exception(visionUnavailableMsg))
+                    }
+                    _isGeminiVisionAvailable.value = true
                     val safety = com.bolkisan.farmer.domain.OfflineSafetyGate.validateResponse(
                         query = farmerNotes.ifBlank { onlineDto.diseaseName },
                         responseText = onlineDto.treatment ?: onlineDto.farmerExplanation ?: "",
@@ -1588,18 +1599,35 @@ class BolKisanRepository(private val context: Context) {
                     )
                 } else {
                     val errCode = response.code()
-                    val errBody = response.errorBody()?.string() ?: "HTTP $errCode"
-                    Log.w("BolKisanRepo", "Online vision diagnosis failed with HTTP $errCode: $errBody")
-                    return@withContext Result.failure(
-                        Exception("Online AI Vision server error (HTTP $errCode)")
-                    )
+                    Log.w("BolKisanRepo", "Online vision diagnosis failed with HTTP $errCode")
+                    val localizedHttpMsg = when (errCode) {
+                        401, 403 -> when (currentLanguage) {
+                            "te" -> "మీ సెషన్ గడువు ముగిసింది. దయచేసి మళ్లీ లాగిన్ అయి ప్రయత్నించండి."
+                            "hi" -> "आपका सत्र समाप्त हो गया है। कृपया पुनः लॉगिन करके प्रयास करें।"
+                            else -> "Session expired or unauthorized. Please sign in again and retry."
+                        }
+                        503, 502, 504 -> when (currentLanguage) {
+                            "te" -> "AI విజన్ సర్వర్ ప్రస్తుతం బిజీగా ఉంది లేదా అందుబాటులో లేదు. దయచేసి మళ్లీ ప్రయత్నించండి."
+                            "hi" -> "AI विज़न सर्वर अभी अनुपलब्ध है। कृपया पुनः प्रयास करें।"
+                            else -> "AI Vision server is temporarily unavailable. Please tap Retry."
+                        }
+                        else -> when (currentLanguage) {
+                            "te" -> "సర్వర్ లోపం (HTTP $errCode). దయచేసి మళ్లీ ప్రయత్నించండి."
+                            "hi" -> "सर्वर त्रुटि (HTTP $errCode)। कृपया पुनः प्रयास करें।"
+                            else -> "Image analysis failed (HTTP $errCode). Please tap Retry."
+                        }
+                    }
+                    return@withContext Result.failure(Exception(localizedHttpMsg))
                 }
             } catch (e: Exception) {
-                // Online request failed, do NOT simulate fake offline diagnosis when user is online
-                Log.w("BolKisanRepo", "Online disease diagnosis network error: ${e.message}")
-                return@withContext Result.failure(
-                    Exception("Online AI Vision server unreachable. Please check connection.")
-                )
+                // Online request failed, do NOT simulate fake diagnosis or create misleading tickets
+                Log.w("BolKisanRepo", "Online disease diagnosis network error: ${e.javaClass.simpleName}: ${e.message}")
+                val localizedNetMsg = when (currentLanguage) {
+                    "te" -> "ఆన్‌లైన్ AI విజన్ సర్వర్‌ను సంప్రదించలేకపోయాము. ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
+                    "hi" -> "ऑनलाइन AI विज़न सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।"
+                    else -> "Online AI Vision server unreachable. Please check your connection and tap Retry."
+                }
+                return@withContext Result.failure(Exception(localizedNetMsg))
             }
         }
 
@@ -2297,11 +2325,10 @@ class BolKisanRepository(private val context: Context) {
                     } else body
                 }
                 "offline_vision_unavailable" -> {
-                    val ticketStr = diag.ticketNumber ?: "PEND-AUTO"
                     when (language) {
-                        "te" -> "📡 ఆన్‌లైన్ AI విజన్ సర్వర్‌కు కనెక్ట్ కాలేదు.\n• ఆఫ్‌లైన్ AI మోడల్స్ APK సైజు తగ్గించడానికి తీసివేయబడ్డాయి (ఆన్‌లైన్ ఫస్ట్ మోడ్).\n• టికెట్: #${ticketStr} సింక్ క్యూలో భద్రపరచబడింది.\n• ఇంటర్నెట్ లేదా సర్వర్ కనెక్ట్ అయిన వెంటనే Gemini AI ద్వారా పూర్తి విశ్లేషణ అందించబడుతుంది."
-                        "hi" -> "📡 ऑनलाइन AI विजन सर्वर से संपर्क नहीं हो सका।\n• ऐप का आकार छोटा रखने हेतु ऑफलाइन मॉडल हटा दिए गए हैं (ऑनलाइन-प्रथम मोड)।\n• टिकट: #${ticketStr} सिंक कतार में सुरक्षित है।\n• नेटवर्क जुड़ते ही Gemini AI द्वारा संपूर्ण विश्लेषण प्रदान किया जाएगा।"
-                        else -> "📡 Online AI Vision server unreachable.\n• Offline models were excluded to keep APK lightweight (online-first mode).\n• Ticket: #${ticketStr} queued for sync.\n• Full diagnosis will be automatically generated via Gemini AI once connected."
+                        "te" -> "📡 ఆన్‌లైన్ AI విజన్ సర్వర్‌కు కనెక్ట్ కాలేదు. దయచేసి ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
+                        "hi" -> "📡 ऑनलाइन AI विजन सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।"
+                        else -> "📡 Online AI Vision server unreachable. Please check your internet connection and tap Retry."
                     }
                 }
                 else -> {
