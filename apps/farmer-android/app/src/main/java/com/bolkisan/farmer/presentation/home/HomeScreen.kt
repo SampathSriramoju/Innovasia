@@ -112,6 +112,7 @@ fun HomeScreen(
     // Escalated tickets tracked by item ID -> ticket number
     var escalatedTickets by remember { mutableStateOf(mapOf<String, String>()) }
     var isEscalatingId by remember { mutableStateOf<String?>(null) }
+    var speakingItemId by remember { mutableStateOf<String?>(null) }
 
     // Voice Assistant Manager (Speech-to-Text & Text-to-Speech Engine)
     var submitMessageAction by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -805,12 +806,42 @@ fun HomeScreen(
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                // Escalate to Officer / Ticket Status Row
+                                // Small Sound Repeat Button + Escalate / Ticket Status Row
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val isThisSpeaking = assistantState == AssistantState.SPEAKING && speakingItemId == item.id
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isThisSpeaking) Color(0xFFDCFCE7) else Color(0xFFF1F5F9),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            if (isThisSpeaking) ForestGreenPrimary else Color(0xFFE2E8F0)
+                                        ),
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clickable {
+                                                if (isThisSpeaking) {
+                                                    voiceManager.stopSpeaking()
+                                                    speakingItemId = null
+                                                } else {
+                                                    speakingItemId = item.id
+                                                    voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
+                                                }
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isThisSpeaking) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                                contentDescription = if (isThisSpeaking) "Stop speaking" else "Listen again",
+                                                tint = if (isThisSpeaking) ForestGreenPrimary else MutedSlate,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+
                                     val isEscalating = isEscalatingId == item.id
                                     val ticketNum = escalatedTickets[item.id] ?: item.ticketId
                                     val escStatus = item.escalationStatus ?: if (ticketNum != null) (if (ticketNum.startsWith("OFFLINE-")) "PENDING_SYNC" else "SENT_TO_OFFICER") else null
