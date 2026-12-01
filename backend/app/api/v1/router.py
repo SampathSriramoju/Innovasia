@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.api.v1.endpoints import (
-    auth, voice, crops, tickets, weather, mandi, market_prices, officers, disease, conversations, sms, ivr, farmers
+    auth, voice, crops, tickets, weather, mandi, market_prices, officers, disease, conversations, sms, ivr, farmers, agriculture
 )
 
 api_router = APIRouter()
@@ -10,6 +10,7 @@ api_router.include_router(farmers.router, prefix="/farmers", tags=["Farmers & Fi
 api_router.include_router(farmers.router, prefix="/farmer", tags=["Farmer Profile Alias"])
 api_router.include_router(conversations.router, prefix="/conversations", tags=["Farmer Conversations & History"])
 api_router.include_router(voice.router, prefix="/voice", tags=["Voice Assistant & AI Query"])
+api_router.include_router(agriculture.router, prefix="/agriculture", tags=["Agricultural Decision Support"])
 api_router.include_router(crops.router, prefix="/crops", tags=["Agricultural Crops"])
 api_router.include_router(tickets.router, prefix="/tickets", tags=["Escalated Agricultural Tickets"])
 api_router.include_router(disease.router, prefix="/disease", tags=["Multimodal Disease Diagnosis"])

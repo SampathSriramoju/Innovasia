@@ -691,8 +691,8 @@ class PesticideValidator:
             rec_prod = (rec.get("product_trade_name") or "").lower()
             rec_ai = (rec.get("active_ingredient") or "").lower()
 
-            # Crop match: checks canonical alias as well
-            crop_match = (
+            # Crop match: checks canonical alias as well (guard against empty rec_crop)
+            crop_match = bool(rec_crop) and (
                 crop_clean in rec_crop or rec_crop in crop_clean or
                 canonical_crop in rec_crop or rec_crop in canonical_crop
             )
@@ -1028,7 +1028,10 @@ class PesticideValidator:
                     # Must match one of approved chemical rates (acre, ha, knapsack, or per-liter dilution rate)
                     per_liter_rate = None
                     if approved_acre_nums and dilution_nums:
-                        per_liter_rate = round(approved_acre_nums[0] / dilution_nums[0], 2)
+                        # If dilution_water_liters lists L/ha first (e.g. "500 L/ha (approx 200 L/acre)"), use the acre volume
+                        acre_dilution = dilution_nums[1] if len(dilution_nums) > 1 and dilution_nums[0] >= 400 else dilution_nums[0]
+                        if acre_dilution > 0:
+                            per_liter_rate = round(approved_acre_nums[0] / acre_dilution, 2)
 
                     matched_rate = False
                     if approved_acre_nums and min(approved_acre_nums) <= amount <= max(approved_acre_nums):

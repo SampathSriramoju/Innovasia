@@ -78,6 +78,14 @@ fun DiseaseCameraScreen(
     val isVisionAvailable by repository.isGeminiVisionAvailable.collectAsState()
     val outboxCount by repository.outboxPendingCount.collectAsState(initial = 0)
     val currentLang by repository.languageFlow.collectAsState()
+
+    LaunchedEffect(isOnline) {
+        if (isOnline) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.checkBackendConnection()
+            }
+        }
+    }
     val strings = appStrings(currentLang)
     val visionModelStatus by com.bolkisan.farmer.domain.vision.OfflineVisionModelManager.visionModelStatus.collectAsState()
     val isOfflineVisionReady = visionModelStatus == com.bolkisan.farmer.domain.vision.VisionModelStatus.READY
@@ -158,69 +166,84 @@ fun DiseaseCameraScreen(
         }
     }
 
+    // Shared IO-safe EXIF normalization + OOM-safe downscaling (max 1920px @ JPEG 92)
+    fun normalizeAndScaleBitmap(file: File): Bitmap? {
+        return try {
+            val exif = ExifInterface(file.absolutePath)
+            val orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+            val rotationDegrees = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+            var sampleSize = 1
+            while (boundsOpts.outWidth / sampleSize > 1920 || boundsOpts.outHeight / sampleSize > 1920) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            var bitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
+
+            if (rotationDegrees != 0f) {
+                val matrix = Matrix().apply { postRotate(rotationDegrees) }
+                bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            }
+            val maxDim = 1920
+            if (bitmap.width > maxDim || bitmap.height > maxDim) {
+                val scale = maxDim / maxOf(bitmap.width, bitmap.height).toFloat()
+                bitmap = Bitmap.createScaledBitmap(
+                    bitmap,
+                    maxOf(1, (bitmap.width * scale).toInt()),
+                    maxOf(1, (bitmap.height * scale).toInt()),
+                    true
+                )
+            }
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            bitmap
+        } catch (e: Exception) {
+            Log.e("DiseaseCameraScreen", "Bitmap normalization failed", e)
+            null
+        }
+    }
+
     // Gallery Photo Picker
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
-            try {
-                // Copy selected image to cache directory
-                val tempFile = File(context.cacheDir, "bolkisan_gallery_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(it)?.use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                // Apply EXIF orientation correction if needed
-                var bitmap = BitmapFactory.decodeFile(tempFile.absolutePath)
-                if (bitmap != null) {
+            coroutineScope.launch {
+                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     try {
-                        val exif = ExifInterface(tempFile.absolutePath)
-                        val orientation = exif.getAttributeInt(
-                            ExifInterface.TAG_ORIENTATION,
-                            ExifInterface.ORIENTATION_NORMAL
-                        )
-                        val rotationDegrees = when (orientation) {
-                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                            else -> 0f
+                        val tempFile = File(context.cacheDir, "bolkisan_gallery_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(it)?.use { input ->
+                            FileOutputStream(tempFile).use { output ->
+                                input.copyTo(output)
+                            }
                         }
-                        if (rotationDegrees != 0f) {
-                            val matrix = Matrix()
-                            matrix.postRotate(rotationDegrees)
-                            bitmap = Bitmap.createBitmap(
-                                bitmap,
-                                0,
-                                0,
-                                bitmap.width,
-                                bitmap.height,
-                                matrix,
-                                true
-                            )
-                        }
+                        val bm = normalizeAndScaleBitmap(tempFile)
+                        tempFile to bm
                     } catch (e: Exception) {
-                        Log.w("DiseaseCameraScreen", "EXIF rotation failed", e)
+                        Log.e("DiseaseCameraScreen", "Failed to load image from gallery", e)
+                        null
                     }
                 }
-                // Downscale for preview to avoid OOM
-                val maxPreviewDim = 1080
-                if (bitmap != null && (bitmap.width > maxPreviewDim || bitmap.height > maxPreviewDim)) {
-                    val scale = maxPreviewDim / maxOf(bitmap.width, bitmap.height).toFloat()
-                    val newWidth = (bitmap.width * scale).toInt()
-                    val newHeight = (bitmap.height * scale).toInt()
-                    bitmap = Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
+                if (res != null && res.second != null) {
+                    capturedPhotoFile = res.first
+                    rawBitmapForQuality = res.second
+                    previewBitmap = res.second?.asImageBitmap()
+                    diagnosisResult = null
+                    escalationNotice = null
+                } else {
+                    escalationNotice = "Could not decode the selected image. Please select a valid JPEG, PNG, or WebP photo."
                 }
-                // Overwrite the temp file with compressed JPEG (80% quality) to reduce size for upload
-                FileOutputStream(tempFile).use { out ->
-                    bitmap?.compress(Bitmap.CompressFormat.JPEG, 80, out)
-                }
-                capturedPhotoFile = tempFile
-                rawBitmapForQuality = bitmap
-                previewBitmap = bitmap?.asImageBitmap()
-                diagnosisResult = null
-            } catch (e: Exception) {
-                Log.e("DiseaseCameraScreen", "Failed to load image from gallery", e)
             }
         }
     }
@@ -272,11 +295,20 @@ fun DiseaseCameraScreen(
                 ContextCompat.getMainExecutor(context),
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        capturedPhotoFile = photoFile
-                        val bm = BitmapFactory.decodeFile(photoFile.absolutePath)
-                        rawBitmapForQuality = bm
-                        previewBitmap = bm?.asImageBitmap()
-                        diagnosisResult = null
+                        coroutineScope.launch {
+                            val bm = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                normalizeAndScaleBitmap(photoFile)
+                            }
+                            if (bm != null) {
+                                capturedPhotoFile = photoFile
+                                rawBitmapForQuality = bm
+                                previewBitmap = bm.asImageBitmap()
+                                diagnosisResult = null
+                                escalationNotice = null
+                            } else {
+                                escalationNotice = "Could not process captured photo. Please try again."
+                            }
+                        }
                     }
 
                     override fun onError(exception: ImageCaptureException) {
@@ -811,19 +843,42 @@ fun DiseaseCameraScreen(
                         }
                     }
 
-                    // 5. ESCALATION NOTICE BANNER
+                    // 5. ERROR / ESCALATION NOTICE BANNER
                     escalationNotice?.let { notice ->
+                        val isErrorBanner = diagnosisResult == null
                         Spacer(modifier = Modifier.height(14.dp))
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF143020),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, LeafGreenSecondary),
+                            color = if (isErrorBanner) Color(0xFF450A0A) else Color(0xFF143020),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isErrorBanner) Color(0xFFFCA5A5) else LeafGreenSecondary
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = "Notice", tint = LeafGreenSecondary)
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (isErrorBanner) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
+                                    contentDescription = "Notice",
+                                    tint = if (isErrorBanner) Color(0xFFFCA5A5) else LeafGreenSecondary
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(notice, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    notice,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isErrorBanner && capturedPhotoFile != null && !isDiagnosing) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    TextButton(onClick = { submitDiagnosis() }) {
+                                        Text("Retry", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }
@@ -941,9 +996,9 @@ fun DiseaseCameraScreen(
                                 }
 
                                 // Visual Observations (from On-Device SmolVLM2)
-                                if (diag.visualObservations.isNotEmpty()) {
+                                if (!diag.visualObservations.isNullOrEmpty()) {
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    diag.visualObservations.forEach { obs ->
+                                    diag.visualObservations.orEmpty().forEach { obs ->
                                         Text(
                                             text = "• $obs",
                                             color = Color(0xFFD1FAE5),

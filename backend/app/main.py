@@ -81,9 +81,15 @@ async def health_check(response: Response):
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     # AI Provider configuration status (distinguishes configured vs reachable, zero credentials exposed, no paid calls)
-    gemini_key = settings.GEMINI_API_KEY
+    gemini_key = (settings.GEMINI_API_KEY or "").strip()
     is_key_configured = bool(
-        gemini_key and len(gemini_key.strip()) > 8 and not gemini_key.startswith("your-") and "placeholder" not in gemini_key.lower()
+        gemini_key
+        and len(gemini_key) > 20
+        and not gemini_key.lower().startswith("your_")
+        and not gemini_key.lower().startswith("your-")
+        and not gemini_key.lower().startswith("replace")
+        and "dummy" not in gemini_key.lower()
+        and "placeholder" not in gemini_key.lower()
     )
 
     is_client_ready = False
@@ -91,7 +97,7 @@ async def health_check(response: Response):
     is_text_ready = False
     try:
         from app.ai.gemini_service import gemini_service
-        is_client_ready = gemini_service.client is not None
+        is_client_ready = is_key_configured and (gemini_service.client is not None)
         is_vision_ready = gemini_service.is_vision_available()
         is_text_ready = gemini_service.is_text_available()
     except Exception:
@@ -99,12 +105,12 @@ async def health_check(response: Response):
         is_vision_ready = False
         is_text_ready = False
 
-    if is_client_ready:
+    if is_vision_ready and is_client_ready:
         ai_status = "configured_and_ready"
     elif is_key_configured:
         ai_status = "key_present_client_uninitialized"
     else:
-        ai_status = "unconfigured_icar_fallback"
+        ai_status = "unconfigured_api_key_missing"
 
     return {
         "status": "healthy" if db_status == "connected" else "degraded",

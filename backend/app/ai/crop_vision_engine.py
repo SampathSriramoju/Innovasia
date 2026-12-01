@@ -68,6 +68,10 @@ class DiagnosisResult(BaseModel):
     image_url: str
     ticket_id: Optional[str] = None
     ticket_number: Optional[str] = None
+    model_used: Optional[str] = None
+    error_type: Optional[str] = None
+    evidence_supporting_diagnosis: Optional[str] = None
+    missing_information: List[str] = []
     farmer_explanation: str
 
 class ImageQualityGate:
@@ -133,13 +137,13 @@ class ImageQualityGate:
             blur_score = float(np.var(dx) + np.var(dy))
 
         # 3. Non-Plant Out-of-Distribution Check (Foliage Coverage Index)
-        # Foliage in HSV: Hue 25°-90°, Saturation > 25, Value > 25
+        # Foliage in HSV: Green (H: 25-90) + Chlorotic/Necrotic plant tissue (H: 10-25, S>=30, V>=30)
         if cv2:
             hsv = cv2.cvtColor(np_img, cv2.COLOR_RGB2HSV)
-            lower_green = np.array([25, 25, 25])
-            upper_green = np.array([90, 255, 255])
-            mask_green = cv2.inRange(hsv, lower_green, upper_green)
-            green_pixels = np.count_nonzero(mask_green)
+            mask_green = cv2.inRange(hsv, np.array([25, 25, 25]), np.array([90, 255, 255]))
+            mask_chlorotic = cv2.inRange(hsv, np.array([10, 30, 30]), np.array([24, 255, 255]))
+            mask_foliage = cv2.bitwise_or(mask_green, mask_chlorotic)
+            green_pixels = np.count_nonzero(mask_foliage)
             foliage_ratio = float(green_pixels / (h * w))
         else:
             # Fallback green excess index: 2G - R - B
@@ -970,7 +974,8 @@ class CropVisionEngine:
         crop_name: Optional[str] = None,
         affected_part: Optional[str] = "leaf",
         farmer_notes: Optional[str] = None,
-        language: str = "te"
+        language: str = "te",
+        mime_type: str = "image/jpeg"
     ) -> Tuple[DiagnosisResult, QualityReport]:
         """
         Executes complete multimodal agricultural diagnosis workflow:
@@ -1035,7 +1040,7 @@ class CropVisionEngine:
         # Step 2: Multimodal Gemini Vision Inference
         vision_res = await gemini_service.analyze_crop_image(
             image_bytes=image_bytes,
-            mime_type="image/jpeg",
+            mime_type=mime_type,
             crop_name=resolved_crop or crop_name,
             affected_part=affected_part or "leaf",
             farmer_notes=farmer_notes,
@@ -1152,11 +1157,14 @@ class CropVisionEngine:
             ]) and not (has_botanical_leaf and has_disease_signs)
 
             conf_val = float(vision_res.get("confidence", 0.60))
+            is_healthy_or_non_plant_diag = bool(vision_res.get("is_healthy", False)) or any(
+                w in diag_str for w in ["healthy", "non-plant", "non plant", "ఆరోగ్య", "स्वस्थ"]
+            )
             is_clean_leaf_illustration = (
-                not is_explicit_non_plant 
-                and not has_disease_signs 
+                not is_explicit_non_plant
+                and not has_disease_signs
+                and is_healthy_or_non_plant_diag
                 and not vision_res.get("is_ambiguous", False)
-                and vision_res.get("status") not in ["escalated", "diagnosed"]
                 and conf_val >= 0.78
                 and any(w in obs_lower for w in ["leaf", "foliage", "leaves", "specimen"])
             )
@@ -1198,9 +1206,11 @@ class CropVisionEngine:
 
             # Sub-case A2: Healthy Plant Foliage
             diag_str = str(vision_res.get("primary_diagnosis", "")).lower()
-            is_healthy_leaf = bool(vision_res.get("is_healthy", False)) or any(
-                w in diag_str for w in ["healthy", "ఆరోగ్య", "स्वस्थ"]
-            ) or is_clean_leaf_illustration
+            is_healthy_leaf = (
+                bool(vision_res.get("is_healthy", False))
+                or any(w in diag_str for w in ["healthy", "ఆరోగ్య", "स्वस्थ"])
+                or (is_clean_leaf_illustration and vision_res.get("is_plant_or_crop", True) and not is_non_plant_diag)
+            )
             if is_healthy_leaf:
                 detected_c = stage1_crop if stage1_crop not in ["Unspecified Crop", "None"] else (resolved_crop or crop_name or "Healthy Crop")
                 conf = float(vision_res.get("confidence", 0.95))
@@ -1483,7 +1493,7 @@ class CropVisionEngine:
                             break
 
             # RAG Retrieval for confirmed disease prioritizing standing foliar management
-            rag_query = f"{detected_c} {disease_diag} symptoms foliar management standing crop"
+            rag_query = f"{detected_c} {disease_diag} {obs[:200]} foliar management standing crop"
             rag_hits = rag_service.retrieve(
                 query=rag_query,
                 crop=detected_c,
@@ -1573,6 +1583,7 @@ class CropVisionEngine:
             chemical_asked = any(w in notes_lower for w in chemical_intent_words)
             chemical_mgmt = None
             chemical_warning = None
+            chemical_escalated = False
 
             if chemical_asked:
                 safety_decision, meta = safety_gate.evaluate_query(
@@ -1583,7 +1594,7 @@ class CropVisionEngine:
                     growth_stage="standing_crop",
                     plant_part=affected_part or "leaf"
                 )
-                if safety_decision.approved_product:
+                if safety_decision.approved_product and not safety_decision.needs_escalation:
                     p = safety_decision.approved_product
                     chemical_mgmt = {
                         "is_approved": True,
@@ -1601,6 +1612,8 @@ class CropVisionEngine:
                     }
                 else:
                     chemical_warning = safety_decision.escalation_reason or "No CIBRC approved formulation verified for this target."
+                    if safety_decision.needs_escalation:
+                        chemical_escalated = True
 
             if language == "te":
                 imm_te = [
@@ -1654,9 +1667,12 @@ class CropVisionEngine:
                     prev_lead = (pre_sowing_remedies or preventive_measures)[0]
                     explanation += f"\n• Preventive Measures for Next Season / Pre-Sowing:\n  - {prev_lead}"
 
+            if chemical_warning:
+                explanation += f"\n• ⚠️ {chemical_warning}"
+
             return DiagnosisResult(
                 status="diagnosed",
-                is_escalated=False,
+                is_escalated=chemical_escalated,
                 confidence=conf,
                 entropy=0.25,
                 primary_diagnosis=disease_diag,
@@ -1680,44 +1696,17 @@ class CropVisionEngine:
                 chemical_safety_warning=chemical_warning,
                 citations=citations,
                 image_url="",
+                model_used=vision_res.get("model_used"),
+                evidence_supporting_diagnosis=distinguishing,
+                missing_information=[],
                 farmer_explanation=explanation
             ), quality
 
         # Path B: When LLM vision is unavailable, DO NOT fabricate a diagnosis from pixel averages or text notes.
         # Enforce Rule 3: Never return a fabricated or hardcoded diagnosis when Gemini Vision is unavailable.
-        logger.warning("Gemini Vision cascade unavailable. Returning safe vision_unavailable instead of fabricating diagnosis.")
+        error_type = vision_res.get("error_type", "vision_unavailable")
+        logger.warning(f"Gemini Vision cascade unavailable ({error_type}). Returning safe vision_unavailable without fabricating diagnosis.")
         effective_crop = resolved_crop or crop_name or "Unspecified Crop"
-
-        try:
-            pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-            np_img = np.array(pil_img)
-            mean_r, mean_g = np.mean(np_img[:, :, 0]), np.mean(np_img[:, :, 1])
-            red_ratio = mean_r / (mean_g + 1e-5)
-            color_std = float(np.std(np_img))
-        except Exception:
-            red_ratio, color_std = 1.0, 30.0
-
-        # Detect healthy uniform green leaf only when there is strong visual evidence AND no disease query
-        if red_ratio < 0.82 and color_std < 28.0 and quality.foliage_ratio > 0.40 and not (farmer_notes or "").strip():
-            return DiagnosisResult(
-                status="healthy_crop",
-                is_escalated=False,
-                confidence=0.85,
-                entropy=0.15,
-                primary_diagnosis="Healthy Crop Foliage",
-                crop_name=effective_crop,
-                affected_part=affected_part or "leaf",
-                pathology_type="Healthy",
-                visible_symptoms="Uniform green foliage without necrotic lesions, chlorosis, or pest chewing.",
-                farmer_explanation={
-                    "te": f"🌱 {effective_crop} ఆకు దృశ్యరూపంలో ఆరోగ్యంగా కనిపిస్తోంది. ఎలాంటి తెగులు మచ్చలు లేవు.",
-                    "hi": f"🌱 {effective_crop} पत्ती दृष्टिगत रूप से स्वस्थ है। कोई रोग के लक्षण नहीं पाए गए।",
-                    "en": f"🌱 {effective_crop} foliage visually appears healthy. No disease lesions observed."
-                }.get(language, f"Foliage appears healthy on {effective_crop}."),
-                follow_up_questions=["పంట నిర్వహణపై ఏవైనా ప్రశ్నలు ఉన్నాయా?"],
-                image_url="",
-                citations=[{"collection_id": "KB04", "document_id": "KB-DOC-01", "source_org": "ICAR Package of Practices"}]
-            ), quality
 
         # Vision model unavailable and symptoms cannot be verified safely -> SAFE VISION UNAVAILABLE
         esc_explanation = {
@@ -1747,6 +1736,8 @@ class CropVisionEngine:
             chemical_safety_warning="రసాయన మందుల నిర్ధారణకు ప్రత్యక్ష వ్యవసాయ అధికారి సిఫార్సు తప్పనిసరి." if language == "te" else "Agricultural officer consultation required.",
             citations=[{"collection_id": "KB04", "document_id": "PJTSAU-ESC", "source_org": "PJTSAU Escalation Protocol"}],
             image_url="",
+            error_type=error_type,
+            missing_information=["Live multimodal Gemini Vision analysis unavailable"],
             farmer_explanation=esc_explanation
         ), quality
 

@@ -1489,11 +1489,13 @@ class BolKisanRepository(private val context: Context) {
                 )
             }
 
-            val answerCitations = if (!diag.citations.isNullOrEmpty()) {
-                diag.citations
-            } else {
-                listOf("ICAR & CIBRC Certified Agricultural Guidelines")
-            }
+            val answerCitations = com.bolkisan.farmer.presentation.common.deduplicateCitations(
+                if (!diag.citations.isNullOrEmpty()) {
+                    diag.citations
+                } else {
+                    listOf("ICAR & CIBRC Certified Agricultural Guidelines")
+                }
+            )
 
             val isOnlineNow = isOnline.value && NetworkObserver.isNetworkAvailable(context)
             val isActuallyOnlineDiagnosis = isOnlineNow && _isServerReachable.value && 
@@ -1555,7 +1557,20 @@ class BolKisanRepository(private val context: Context) {
         // Try online Retrofit diagnosis if network is available
         if (online) {
             try {
-                val reqFile = imageFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                val detectedMime = try {
+                    val header = ByteArray(12)
+                    val readCount = imageFile.inputStream().use { it.read(header) }
+                    when {
+                        readCount >= 8 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte() &&
+                            header[2] == 0x4E.toByte() && header[3] == 0x47.toByte() -> "image/png"
+                        readCount >= 12 && header[0] == 0x52.toByte() && header[1] == 0x49.toByte() &&
+                            header[2] == 0x46.toByte() && header[3] == 0x46.toByte() &&
+                            header[8] == 0x57.toByte() && header[9] == 0x45.toByte() &&
+                            header[10] == 0x42.toByte() && header[11] == 0x50.toByte() -> "image/webp"
+                        else -> "image/jpeg"
+                    }
+                } catch (_: Exception) { "image/jpeg" }
+                val reqFile = imageFile.asRequestBody(detectedMime.toMediaTypeOrNull())
                 val body = MultipartBody.Part.createFormData("file", imageFile.name, reqFile)
                 val cleanCrop = if (cropName == "Pending Identification" || 
                     cropName == "వ్యాధి గుర్తింపు పెండింగ్" || 
@@ -1581,17 +1596,26 @@ class BolKisanRepository(private val context: Context) {
                     val onlineDto = response.body()!!
                     if (onlineDto.status == "vision_unavailable") {
                         _isGeminiVisionAvailable.value = false
-                        val visionUnavailableMsg = when (currentLanguage) {
-                            "te" -> "AI విజన్ సేవ ప్రస్తుతం అందుబాటులో లేదు. దయచేసి కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
-                            "hi" -> "AI विज़न सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।"
-                            else -> "AI Vision service is currently unavailable. Please tap Retry in a moment."
+                        val errType = onlineDto.errorType ?: "vision_unavailable"
+                        val visionUnavailableMsg = when (errType) {
+                            "missing_api_key" -> "Gemini API key is not configured on backend. Check backend/.env."
+                            "invalid_api_key" -> "Gemini API key is invalid or unauthorized. Update backend/.env."
+                            "rate_limited" -> "Gemini API quota/rate limit exceeded. Please wait a moment and tap Retry."
+                            "model_unavailable" -> "Configured Gemini Vision model is unavailable. Check backend model config."
+                            "timeout" -> "Gemini Vision analysis timed out. Please tap Retry."
+                            else -> when (currentLanguage) {
+                                "te" -> "AI విజన్ సేవ ప్రస్తుతం అందుబాటులో లేదు. దయచేసి కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
+                                "hi" -> "AI विज़न सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।"
+                                else -> "AI Vision service is currently unavailable. Please tap Retry in a moment."
+                            }
                         }
-                        Log.w("BolKisanRepo", "Online vision returned vision_unavailable: ${onlineDto.message}")
+                        Log.w("BolKisanRepo", "Online vision returned vision_unavailable ($errType): ${onlineDto.message}")
                         return@withContext Result.failure(Exception(visionUnavailableMsg))
                     }
                     _isGeminiVisionAvailable.value = true
+                    val safeDiseaseName = onlineDto.diseaseName.orEmpty()
                     val safety = com.bolkisan.farmer.domain.OfflineSafetyGate.validateResponse(
-                        query = farmerNotes.ifBlank { onlineDto.diseaseName },
+                        query = farmerNotes.ifBlank { safeDiseaseName },
                         responseText = onlineDto.treatment ?: onlineDto.farmerExplanation ?: "",
                         retrievedContext = onlineDto.treatment ?: "",
                         crop = onlineDto.cropName ?: cleanCrop,
@@ -1599,6 +1623,9 @@ class BolKisanRepository(private val context: Context) {
                     )
                     return@withContext Result.success(
                         onlineDto.copy(
+                            diseaseName = safeDiseaseName,
+                            visualObservations = onlineDto.visualObservations ?: emptyList(),
+                            suspectedDiseases = onlineDto.suspectedDiseases ?: emptyList(),
                             mode = com.bolkisan.farmer.domain.vision.VisionModeIndicator.ONLINE_VISION.label,
                             isSafe = safety.isSafe,
                             requiresOfficer = onlineDto.requiresOfficer || safety.needsEscalation
@@ -1627,12 +1654,29 @@ class BolKisanRepository(private val context: Context) {
                     return@withContext Result.failure(Exception(localizedHttpMsg))
                 }
             } catch (e: Exception) {
-                // Online request failed, do NOT simulate fake diagnosis or create misleading tickets
-                Log.w("BolKisanRepo", "Online disease diagnosis network error: ${e.javaClass.simpleName}: ${e.message}")
-                val localizedNetMsg = when (currentLanguage) {
-                    "te" -> "ఆన్‌లైన్ AI విజన్ సర్వర్‌ను సంప్రదించలేకపోయాము. ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
-                    "hi" -> "ऑनलाइन AI विज़न सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।"
-                    else -> "Online AI Vision server unreachable. Please check your connection and tap Retry."
+                // Differentiate timeout, connection failure, JSON parse error, and unexpected client errors
+                Log.w("BolKisanRepo", "Online disease diagnosis error: ${e.javaClass.simpleName}: ${e.message}")
+                val localizedNetMsg = when (e) {
+                    is java.net.SocketTimeoutException -> when (currentLanguage) {
+                        "te" -> "AI విజన్ సర్వర్ స్పందించడానికి ఎక్కువ సమయం పట్టింది (Timeout). దయచేసి మళ్లీ ప్రయత్నించండి."
+                        "hi" -> "AI विज़न सर्वर से उत्तर मिलने में समय समाप्त हो गया। कृपया पुनः प्रयास करें।"
+                        else -> "AI Vision request timed out. Please tap Retry."
+                    }
+                    is com.google.gson.JsonParseException -> when (currentLanguage) {
+                        "te" -> "సర్వర్ సమాధానాన్ని చదవడంలో లోపం: ${e.localizedMessage ?: "JSON error"}"
+                        "hi" -> "सर्वर उत्तर पढ़ने में त्रुटि: ${e.localizedMessage ?: "JSON error"}"
+                        else -> "Failed to parse AI Vision response: ${e.localizedMessage ?: "Invalid JSON"}"
+                    }
+                    is java.net.ConnectException, is java.net.NoRouteToHostException, is java.net.UnknownHostException -> when (currentLanguage) {
+                        "te" -> "ఆన్‌లైన్ AI విజన్ సర్వర్‌ను సంప్రదించలేకపోయాము. Wi-Fi మరియు సర్వర్ స్థితిని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
+                        "hi" -> "ऑनलाइन AI विज़न सर्वर से संपर्क नहीं हो सका। कृपया Wi-Fi और सर्वर जांचें और पुनः प्रयास करें।"
+                        else -> "Backend server unreachable (${com.bolkisan.farmer.data.remote.ApiClient.getBaseUrl(context)}). Check Wi-Fi and tap Retry."
+                    }
+                    else -> when (currentLanguage) {
+                        "te" -> "చిత్ర విశ్లేషణ లోపం (${e.javaClass.simpleName}): ${e.localizedMessage ?: "దయచేసి మళ్లీ ప్రయత్నించండి."}"
+                        "hi" -> "चित्र विश्लेषण त्रुटि (${e.javaClass.simpleName}): ${e.localizedMessage ?: "कृपया पुनः प्रयास करें।"}"
+                        else -> "Image analysis error (${e.javaClass.simpleName}): ${e.localizedMessage ?: "Please tap Retry."}"
+                    }
                 }
                 return@withContext Result.failure(Exception(localizedNetMsg))
             }

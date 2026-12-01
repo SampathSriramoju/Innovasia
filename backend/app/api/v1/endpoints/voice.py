@@ -521,6 +521,43 @@ async def process_voice_query(
             "tts_playback_url": f"/api/v1/voice/tts-stream?text_hash={hashlib.sha256(ans_text.encode('utf-8')).hexdigest()[:16]}"
         }
 
+    # Step 2.8: Unified Agricultural Decision Engine (Weather, Irrigation, Crop Planning, Spraying, Profit)
+    from app.services.agricultural_decision_engine import agricultural_decision_engine
+    agro_intent = agricultural_decision_engine.detect_agricultural_intent(query_text)
+    if agro_intent in ["weather_inquiry", "irrigation_advice", "spray_advisory", "crop_planning", "crop_profit", "selling_decision"]:
+        decision_result = await agricultural_decision_engine.process_decision_query(
+            query_text=query_text,
+            language=lang,
+            crop_name=crop,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            district=payload.district,
+            state=payload.state,
+            farmer_profile_context=farmer_context,
+            db=db
+        )
+        ans_text = decision_result["response_text"]
+        return {
+            "status": "answered",
+            "is_safe": True,
+            "is_fallback": False,
+            "response_text": ans_text,
+            "language": lang,
+            "crop_identified": crop,
+            "crop_source": "agricultural_decision_engine",
+            "is_ambiguous": False,
+            "clarification_prompt": None,
+            "topic_identified": agro_intent,
+            "model_used": "unified-agricultural-decision-engine",
+            "provider": decision_result.get("citations", ["Bol Kisan Agricultural Intelligence System"])[0],
+            "claims": [],
+            "evidence_sufficient": True,
+            "citations": decision_result.get("citations", ["Bol Kisan Agricultural Intelligence"]),
+            "warnings": [],
+            "follow_up_suggestions": decision_result.get("follow_up_suggestions", []),
+            "tts_playback_url": f"/api/v1/voice/tts-stream?text_hash={hashlib.sha256(ans_text.encode('utf-8')).hexdigest()[:16]}"
+        }
+
     # Step 3: Verified RAG Retrieval from 23 collections
     retrieved_chunks = rag_service.retrieve(query=query_text, crop=crop, top_k=3)
 
@@ -589,7 +626,15 @@ async def process_voice_query(
         "provider": ai_result.get("provider"),
         "claims": ai_result.get("claims", []),
         "evidence_sufficient": ai_result.get("evidence_sufficient", True),
-        "citations": [c.get("citation") for c in retrieved_chunks] if retrieved_chunks else [safety_decision.source_citation],
+        "citations": (
+            list(dict.fromkeys(
+                c.get("citation").strip()
+                for c in retrieved_chunks
+                if isinstance(c.get("citation"), str) and c.get("citation").strip()
+            ))
+            if retrieved_chunks
+            else ([safety_decision.source_citation] if safety_decision.source_citation else [])
+        ),
         "warnings": safety_decision.warnings,
         "follow_up_suggestions": ai_result.get("follow_up_suggestions") or gemini_service._generate_default_followups(crop, lang),
         "tts_playback_url": f"/api/v1/voice/tts-stream?text_hash={hashlib.sha256(generated_text.encode('utf-8')).hexdigest()[:16]}"

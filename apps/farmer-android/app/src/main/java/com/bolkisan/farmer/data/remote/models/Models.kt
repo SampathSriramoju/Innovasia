@@ -163,7 +163,8 @@ data class SendTicketMessageRequest(
 // DISEASE DIAGNOSIS
 data class DiseaseDiagnosisDto(
     @SerializedName("status") val status: String? = null,
-    @SerializedName("disease_name") val diseaseName: String,
+    @SerializedName("error_type") val errorType: String? = null,
+    @SerializedName("disease_name") val diseaseName: String = "",
     @SerializedName("crop_name") val cropName: String? = null,
     @SerializedName("confidence") val confidence: Double? = null,
     @SerializedName("severity") val severity: String? = null,
@@ -180,8 +181,9 @@ data class DiseaseDiagnosisDto(
     @SerializedName("image_sha256") val imageSha256: String? = null,
     @SerializedName("image_dimensions") val imageDimensions: String? = null,
     @SerializedName("mode") val mode: String? = null,
-    @SerializedName("visual_observations") val visualObservations: List<String> = emptyList(),
-    @SerializedName("suspected_disease") val suspectedDiseases: List<String> = emptyList(),
+    @SerializedName("model_used") val modelUsed: String? = null,
+    @SerializedName("visual_observations") val visualObservations: List<String>? = emptyList(),
+    @SerializedName("suspected_disease") val suspectedDiseases: List<String>? = emptyList(),
     @SerializedName("uncertainty_reason") val uncertaintyReason: String? = null,
     @SerializedName("requires_officer") val requiresOfficer: Boolean = false
 )

@@ -230,7 +230,7 @@ MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
 
 def sanitize_image_bytes(raw_bytes: bytes, content_type: str) -> Tuple[bytes, str]:
     """
-    Validates JPEG/PNG formats via magic bytes, enforces max size (10MB),
+    Validates JPEG/PNG/WebP formats via magic bytes, enforces max size (10MB),
     applies EXIF orientation normalization so smartphone portrait photos are never sideways,
     resizes gracefully to max 1920px preserving fine pathology micro-structures,
     and strips GPS/personal metadata for privacy and security.
@@ -247,19 +247,21 @@ def sanitize_image_bytes(raw_bytes: bytes, content_type: str) -> Tuple[bytes, st
             detail="Uploaded file is empty or too small to be a valid image."
         )
 
-    # Validate Magic Bytes
+    # Validate Magic Bytes (JPEG, PNG, WebP)
     is_jpeg = raw_bytes.startswith(b'\xff\xd8\xff')
     is_png = raw_bytes.startswith(b'\x89PNG\r\n\x1a\n')
+    is_webp = raw_bytes[:4] == b'RIFF' and raw_bytes[8:12] == b'WEBP'
 
-    if not is_jpeg and not is_png:
+    if not is_jpeg and not is_png and not is_webp:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image format. Only JPEG and PNG crop leaf images are accepted."
+            detail="Invalid image format. Only JPEG, PNG, and WebP crop leaf images are accepted."
         )
 
     try:
         from PIL import ImageOps
         pil_img = Image.open(io.BytesIO(raw_bytes))
+        pil_img.load()
         # 1. Physically transpose pixels according to EXIF orientation tag before stripping tags!
         # Prevents smartphone photos from being rotated 90/270 degrees sideways when sent to Gemini Vision.
         pil_img = ImageOps.exif_transpose(pil_img)
@@ -281,14 +283,22 @@ def sanitize_image_bytes(raw_bytes: bytes, content_type: str) -> Tuple[bytes, st
         if is_png:
             pil_img.save(out_buf, format="PNG", optimize=True)
             return out_buf.getvalue(), "png"
+        elif is_webp:
+            pil_img.save(out_buf, format="WEBP", quality=92)
+            return out_buf.getvalue(), "webp"
         else:
             # JPEG Quality 92 preserves diagnostic textures without high-frequency compression artifacts
             pil_img.save(out_buf, format="JPEG", quality=92, optimize=True)
             return out_buf.getvalue(), "jpg"
 
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.warning(f"PIL sanitization failed ({e}); falling back to raw stream.")
-        return raw_bytes, ("jpg" if is_jpeg else "png")
+        logger.warning(f"PIL sanitization failed ({e}); rejecting corrupted image.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or corrupted image file. Please upload a clear JPEG, PNG, or WebP photograph."
+        )
 
 
 @router.post("/diagnose")
@@ -340,7 +350,8 @@ async def diagnose_crop_disease(
         except Exception:
             dimensions = "unknown"
 
-        mime_type = file.content_type or f"image/{ext}"
+        ext_to_mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+        mime_type = ext_to_mime.get(ext, "image/jpeg")
         logger.info(
             f"[DIAGNOSE] Image received: SHA256={sha256_hash}, Dimensions={dimensions}, "
             f"MIME={mime_type}, Bytes={len(raw_bytes)}, CropParam='{crop_name}', Notes='{farmer_notes}'"
@@ -363,7 +374,8 @@ async def diagnose_crop_disease(
             crop_name=crop_name,
             affected_part=plant_part or "leaf",
             farmer_notes=clean_notes,
-            language=user_lang
+            language=user_lang,
+            mime_type=mime_type
         )
 
         # Handle Quality Gate Rejection
@@ -471,6 +483,7 @@ async def diagnose_crop_disease(
 
             resp_payload = {
                 "status": "vision_unavailable",
+                "error_type": diag_res.error_type or "vision_unavailable",
                 "is_escalated": True,
                 "confidence": 0.0,
                 "entropy": 1.0,
@@ -665,18 +678,25 @@ async def diagnose_crop_disease(
         if not formatted_citations:
             formatted_citations = ["KB04 - ICAR / PJTSAU Package of Practices"]
 
+        if diag_res.chemical_safety_warning:
+            treatment_str += f"\n• ⚠️ {diag_res.chemical_safety_warning}"
+
         return {
             "status": "diagnosed",
-            "is_escalated": False,
+            "is_escalated": diag_res.is_escalated,
             "confidence": diag_res.confidence,
             "entropy": diag_res.entropy,
             "disease_name": diag_res.primary_diagnosis,
             "crop_name": diag_res.crop_name,
+            "affected_part": diag_res.affected_part,
             "growth_stage": diag_res.growth_stage,
             "management_stage": diag_res.management_stage,
             "pathology_type": diag_res.pathology_type,
             "pathogen": diag_res.pathogen,
             "symptoms": diag_res.visible_symptoms,
+            "evidence_supporting_diagnosis": diag_res.evidence_supporting_diagnosis,
+            "missing_information": diag_res.missing_information,
+            "model_used": diag_res.model_used,
             "treatment": treatment_str,
             "prevention": prevention_str,
             "standing_crop_remedies": diag_res.standing_crop_remedies,

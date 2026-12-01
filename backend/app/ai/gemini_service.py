@@ -46,9 +46,12 @@ class GeminiService:
         # If legacy discontinued model is configured, upgrade automatically to verified models
         if "2.0-flash" in configured or "2.5-flash" in configured:
             configured = "models/gemini-3.1-flash-lite"
-        # Normalize: if no "models/" prefix and name matches known pattern, add it
-        if not configured.startswith("models/") and not configured.startswith("gemini-"):
-            configured = "models/gemini-3.1-flash-lite"
+        # Normalize: always ensure "models/" prefix so deduplication works cleanly
+        if not configured.startswith("models/"):
+            if configured.startswith("gemini-"):
+                configured = f"models/{configured}"
+            else:
+                configured = "models/gemini-3.1-flash-lite"
         # Warn if model is not in the known-good set, but don't block it
         # (new models may be added by Google after this code was written)
         if configured not in self._KNOWN_GOOD_MODELS:
@@ -59,18 +62,16 @@ class GeminiService:
             )
         self.primary_model = configured
         # Text generation cascade: verified working models in order of preference
-        # gemini-3.1-flash-lite (ultra-fast ~1s, verified working) -> gemini-3.5-flash -> others
+        # gemini-3.1-flash-lite (ultra-fast ~1.7s, verified working) -> configured primary -> fallbacks
         candidate_list = [
-            self.primary_model,
             "models/gemini-3.1-flash-lite",
+            self.primary_model,
             "models/gemini-3.5-flash",
             "models/gemini-3.8-flash",
-            "models/gemini-3.6-flash",
-            "models/gemini-3.7-flash",
         ]
         seen = set()
         self.models_cascade = [m for m in candidate_list if not (m in seen or seen.add(m))]
-        # Dedicated vision/multimodal model cascade
+        # Dedicated vision/multimodal model cascade (prioritizes verified fast vision model)
         self.vision_models_cascade = list(self.models_cascade)
         self.vision_model = self.vision_models_cascade[0]
         self.vision_enabled = True
@@ -261,8 +262,8 @@ class GeminiService:
             "You are BOL KISAN (बोल किसान / బోల్ కిసాన్), the Lead Agricultural & AI Intelligence Specialist for Indian farmers.\n"
             "STRICT CLARITY, GROUNDING & NON-NEGOTIABLE SAFETY MANDATE:\n"
             "1. NO FLUFFY INTRODUCTIONS: NEVER start with conversational filler such as 'Certainly! Here is...', 'As an agricultural assistant...', 'I am happy to help...', or greetings. Start IMMEDIATELY with the direct actionable advice.\n"
-            "2. SHORT, DIRECT & ACTIONABLE: Keep answers concise, clear, and focused on field actions farmers can immediately take.\n"
-            "3. NUMBERED PROCEDURAL STEPS: When explaining spraying, treatment, application, or agronomic procedures, ALWAYS present them as clear numbered steps (1., 2., 3.).\n"
+            "2. STRUCTURED MOBILE-READABLE FORMAT: Start with a short, direct answer to the farmer's actual question. Use short paragraphs (1-2 sentences max) separated by blank lines. Organize longer answers with clean section headings (e.g. **Direct Answer**, **Explanation**, **Recommended Steps**, **Important Precautions** — translated into the farmer's language) as appropriate for the question type (Soil, Irrigation, Disease, Crop Planning, or Mandi).\n"
+            "3. NUMBERED PROCEDURAL STEPS ON SEPARATE LINES: Always place each numbered recommendation on its own new line (`1. ...\\n2. ...\\n3. ...`). NEVER concatenate multiple numbered steps into one paragraph.\n"
             "4. SIMPLE EVERYDAY WORDS: Use everyday, colloquial terms understood by rural farmers. Avoid complex academic or Latin jargon.\n"
             "5. STRICT GROUNDING & ZERO CHEMICAL HALLUCINATION: All pesticide, fungicide, herbicide names, active ingredients, dosages per acre, water dilution, knapsack tank rates, and Pre-Harvest Interval (PHI) days MUST strictly originate from the retrieved [VERIFIED EVIDENCE] or [STATUTORY APPROVED REGULATION]. When recommending any chemical spray, you MUST explicitly state that it is CIBRC approved/recommended (e.g. 'CIBRC సిఫార్సు ప్రకారం' in Telugu, 'CIBRC अनुमोदित' in Hindi, or 'CIBRC Approved' in English) and include the exact dosage per acre. Never invent, extrapolate, or guess chemical treatments.\n"
             "6. UNCERTAINTY OVER GUESSING: If information is uncertain, unverified, or outside verified ICAR knowledge base, state clearly that it is uncertain instead of guessing. Advise consulting the Mandal Agricultural Officer (MAO) or KVK.\n"
@@ -857,10 +858,11 @@ class GeminiService:
         Enforces structured JSON differential diagnostics with confidence and follow-ups.
         """
         if not self.is_vision_available():
-            logger.warning("Gemini Client not initialized for vision or vision disabled. Falling back to heuristic vision.")
+            logger.warning("Gemini Client not initialized for vision or API key is missing/placeholder.")
             return {
                 "success": False,
-                "error": "Gemini Vision AI service is unavailable or disabled",
+                "error": "Gemini Vision AI service is unavailable or API key is not configured",
+                "error_type": "missing_api_key",
                 "vision_unavailable": True
             }
 
@@ -886,7 +888,8 @@ class GeminiService:
             "  * Cotton: Bacterial Blight / Angular Leaf Spot (Xanthomonas citri pv. malvacearum - angular water-soaked spots bounded by leaf veinlets), Grey Mildew (Ramularia areola), Pink Bollworm, Sucking Pests / Thrips / Mites, Chlorosis. NEVER DIAGNOSE TOMATO EARLY BLIGHT ON COTTON!\n"
             "  * Rice / Paddy: Rice Blast (Magnaporthe oryzae - spindle-shaped diamond lesions with grey ash centers), Bacterial Leaf Blight (Xanthomonas oryzae), Sheath Blight (Rhizoctonia solani), BPH Hopper Burn. NEVER DIAGNOSE TOMATO EARLY BLIGHT ON RICE!\n"
             "  * Tomato: Early Blight (Alternaria solani - concentric dark rings 'target board' pattern) is ONLY valid on verified Solanaceous Tomato foliage.\n"
-            "  * Chilli: Spider Mite / Yellow Mite (downward curling inverted boat shape with webbing), Leaf Curl Virus (upward cupping), Black Thrips, Anthracnose.\n\n"
+            "  * Chilli: Spider Mite / Yellow Mite (downward curling inverted boat shape with webbing), Leaf Curl Virus (upward cupping), Black Thrips, Anthracnose.\n"
+            "  * Nutrient Deficiencies (Distinguish from Biotic Diseases): Look for symmetric, uniform patterns across leaves without pathogen fruiting bodies or concentric rings — Nitrogen (uniform pale-yellow lower/older leaves), Potassium (marginal scorching/necrosis on older leaves), Magnesium/Iron/Zinc (interveinal chlorosis with green veins; Zn causes stunted 'little leaf' and bronzing in Paddy).\n\n"
             "CRITICAL MANDATES:\n"
             "1. VISUAL EVIDENCE OVERRULES TEXT: The farmer's typed question, notes, or crop hint may be mistaken, speculative, asking about an unrelated past issue, or asking a hypothetical question (e.g. asking 'Should I spray for blast?' on a healthy leaf or asking about 'cotton' while photographing a tomato plant). You MUST identify the crop and diagnose pathology STRICTLY from the VISUAL EVIDENCE in the photograph.\n"
             "2. NEVER infer or agree with a disease or crop mentioned in the text notes if the visual evidence in the photograph does not support it.\n"
@@ -940,46 +943,85 @@ class GeminiService:
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
             response_mime_type="application/json",
-            temperature=0.1,
-            max_output_tokens=1024
+            temperature=getattr(settings, "GEMINI_TEMPERATURE", 0.1),
+            max_output_tokens=max(1024, getattr(settings, "GEMINI_MAX_OUTPUT_TOKENS", 1024))
         )
 
+        last_error_type = "vision_unavailable"
+        last_error_msg = "All vision models failed or unavailable"
+
         for candidate_model in self.vision_models_cascade:
-            try:
-                logger.info(f"Invoking Gemini Vision model: {candidate_model}")
-                # Timeout of 15s per candidate to protect mobile connection SLAs
-                response = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        self.client.models.generate_content,
-                        model=candidate_model,
-                        contents=[part, user_prompt],
-                        config=config
-                    ),
-                    timeout=15.0
-                )
-                raw_text = response.text or ""
-                # Strip code markdown fences if any
-                clean_json_str = re.sub(r"^```(?:json)?\s*", "", raw_text.strip(), flags=re.MULTILINE)
-                clean_json_str = re.sub(r"\s*```$", "", clean_json_str.strip(), flags=re.MULTILINE)
-                parsed = json.loads(clean_json_str)
-                # If parsed is list, take first element
-                if isinstance(parsed, list) and len(parsed) > 0:
-                    parsed = parsed[0]
+            max_attempts = 2
+            for attempt in range(max_attempts):
+                try:
+                    logger.info(f"Invoking Gemini Vision model: {candidate_model} (attempt {attempt + 1})")
+                    # Timeout of 20s per candidate to protect mobile connection SLAs
+                    response = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            self.client.models.generate_content,
+                            model=candidate_model,
+                            contents=[part, user_prompt],
+                            config=config
+                        ),
+                        timeout=20.0
+                    )
+                    raw_text = response.text or ""
+                    # Strip code markdown fences if any
+                    clean_json_str = re.sub(r"^```(?:json)?\s*", "", raw_text.strip(), flags=re.MULTILINE)
+                    clean_json_str = re.sub(r"\s*```$", "", clean_json_str.strip(), flags=re.MULTILINE)
+                    parsed = json.loads(clean_json_str)
+                    if isinstance(parsed, list):
+                        if not parsed:
+                            raise ValueError("Empty JSON list returned by Gemini Vision")
+                        parsed = parsed[0]
+                    if not isinstance(parsed, dict):
+                        raise ValueError("Non-object JSON returned by Gemini Vision")
 
-                parsed["model_used"] = candidate_model
-                parsed["success"] = True
-                return parsed
-            except asyncio.TimeoutError:
-                logger.warning(f"Gemini Vision candidate ({candidate_model}) timed out after 10s. Trying next...")
-                continue
-            except Exception as e:
-                logger.warning(f"Gemini Vision candidate ({candidate_model}) failed: {str(e)[:120]}. Trying next...")
-                continue
+                    parsed["model_used"] = candidate_model
+                    parsed["success"] = True
+                    return parsed
+                except asyncio.TimeoutError:
+                    last_error_type = "timeout"
+                    last_error_msg = f"Gemini Vision ({candidate_model}) timed out after 20s"
+                    logger.warning(f"{last_error_msg}. Trying next...")
+                    break
+                except Exception as e:
+                    err_str = str(e)
+                    err_lower = err_str.lower()
+                    if "api_key_invalid" in err_lower or "api key not valid" in err_lower or "401" in err_lower or "403" in err_lower:
+                        last_error_type = "invalid_api_key"
+                        last_error_msg = "Gemini API key is invalid or unauthorized"
+                        logger.error(f"Gemini Vision auth failure: {err_str[:120]}")
+                        return {
+                            "success": False,
+                            "error": last_error_msg,
+                            "error_type": last_error_type,
+                            "vision_unavailable": True
+                        }
+                    if "429" in err_lower or "resource_exhausted" in err_lower or "quota" in err_lower:
+                        last_error_type = "rate_limited"
+                        last_error_msg = f"Gemini Vision rate limit / quota exhausted ({candidate_model})"
+                        if "perday" not in err_lower and attempt < max_attempts - 1:
+                            logger.warning(f"Transient 429 on {candidate_model}, retrying after 1.5s...")
+                            await asyncio.sleep(1.5)
+                            continue
+                        logger.warning(f"{last_error_msg}. Trying next...")
+                        break
+                    if "404" in err_lower or "not_found" in err_lower or "not found" in err_lower:
+                        last_error_type = "model_unavailable"
+                        last_error_msg = f"Gemini Vision model {candidate_model} not found/unavailable"
+                        logger.warning(f"{last_error_msg}. Trying next...")
+                        break
+                    last_error_type = "vision_unavailable"
+                    last_error_msg = f"Gemini Vision candidate ({candidate_model}) failed: {err_str[:120]}"
+                    logger.warning(f"{last_error_msg}. Trying next...")
+                    break
 
-        logger.error("All Gemini Vision cascade models failed or timed out.")
+        logger.error(f"All Gemini Vision cascade models failed: {last_error_type} - {last_error_msg}")
         return {
             "success": False,
-            "error": "All vision models failed or unavailable",
+            "error": last_error_msg,
+            "error_type": last_error_type,
             "vision_unavailable": True
         }
 

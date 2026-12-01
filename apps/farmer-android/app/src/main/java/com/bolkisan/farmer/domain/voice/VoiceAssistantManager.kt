@@ -37,6 +37,14 @@ enum class AssistantState {
     ERROR
 }
 
+enum class TtsPlaybackState {
+    IDLE,
+    SPEAKING,
+    MUTED,
+    COMPLETED,
+    ERROR
+}
+
 data class VoiceLatencyTelemetry(
     val asrLatencyMs: Long = 0L,
     val retrievalLatencyMs: Long = 0L,
@@ -68,11 +76,22 @@ class VoiceAssistantManager(
     private val _rmsLevel = MutableStateFlow(0f)
     val rmsLevel: StateFlow<Float> = _rmsLevel.asStateFlow()
 
+    private val prefs = context.getSharedPreferences("bolkisan_prefs", Context.MODE_PRIVATE)
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
-    private val _isMuted = MutableStateFlow(false)
+    private val initialMuted = prefs.getBoolean("ai_tts_muted", false)
+    private val _isMuted = MutableStateFlow(initialMuted)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
+    private val _ttsPlaybackState = MutableStateFlow(if (initialMuted) TtsPlaybackState.MUTED else TtsPlaybackState.IDLE)
+    val ttsPlaybackState: StateFlow<TtsPlaybackState> = _ttsPlaybackState.asStateFlow()
+
+    private var finalUtteranceId: String? = null
+    private var pendingSpeakText: String? = null
+    private var pendingSpeakLanguage: String? = null
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
@@ -191,28 +210,44 @@ class VoiceAssistantManager(
                             }
 
                             override fun onDone(utteranceId: String?) {
-                                _isSpeaking.value = false
-                                if (_assistantState.value == AssistantState.SPEAKING) {
-                                    _assistantState.value = AssistantState.READY
+                                if (finalUtteranceId == null || utteranceId == finalUtteranceId) {
+                                    abandonAudioFocus()
+                                    _isSpeaking.value = false
+                                    _ttsPlaybackState.value = if (_isMuted.value) TtsPlaybackState.MUTED else TtsPlaybackState.COMPLETED
+                                    if (_assistantState.value == AssistantState.SPEAKING) {
+                                        _assistantState.value = AssistantState.READY
+                                    }
                                 }
                             }
 
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
+                                abandonAudioFocus()
                                 _isSpeaking.value = false
+                                _ttsPlaybackState.value = TtsPlaybackState.ERROR
                                 if (_assistantState.value == AssistantState.SPEAKING) {
                                     _assistantState.value = AssistantState.READY
                                 }
                             }
 
                             override fun onError(utteranceId: String?, errorCode: Int) {
+                                abandonAudioFocus()
                                 _isSpeaking.value = false
+                                _ttsPlaybackState.value = TtsPlaybackState.ERROR
                                 if (_assistantState.value == AssistantState.SPEAKING) {
                                     _assistantState.value = AssistantState.READY
                                 }
                             }
                         })
+                        val pendingText = pendingSpeakText
+                        val pendingLang = pendingSpeakLanguage
+                        if (!pendingText.isNullOrBlank() && !pendingLang.isNullOrBlank() && !_isMuted.value) {
+                            pendingSpeakText = null
+                            pendingSpeakLanguage = null
+                            speak(pendingText, pendingLang)
+                        }
                     } else {
+                        _ttsPlaybackState.value = TtsPlaybackState.ERROR
                         Log.w(tag, "TTS engine initialization failed with status: $status")
                     }
                 }
@@ -574,26 +609,53 @@ class VoiceAssistantManager(
         _assistantState.value = AssistantState.READY
     }
 
+    @Suppress("DEPRECATION")
+    private fun requestAudioFocus() {
+        try {
+            audioManager?.requestAudioFocus(
+                null,
+                android.media.AudioManager.STREAM_MUSIC,
+                android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonAudioFocus() {
+        try {
+            audioManager?.abandonAudioFocus(null)
+        } catch (_: Exception) {
+        }
+    }
+
     fun speak(text: String, language: String) {
-        if (_isMuted.value || text.isBlank()) return
+        if (_isMuted.value || text.isBlank()) {
+            if (_isMuted.value) _ttsPlaybackState.value = TtsPlaybackState.MUTED
+            return
+        }
 
         lastSpokenText = text
         lastSpokenLanguage = language
 
-        // Prefer genuine local sherpa-onnx VITS TTS whenever installed (zero Google TTS dependency)
+        // Prefer genuine local sherpa-onnx VITS TTS whenever installed
         if (LocalOfflineTtsEngine.isVoicePackInstalled(context, language)) {
             ttsStartTimeMs = SystemClock.elapsedRealtime()
             _isSpeaking.value = true
+            _ttsPlaybackState.value = TtsPlaybackState.SPEAKING
             _assistantState.value = AssistantState.SPEAKING
+            requestAudioFocus()
             CoroutineScope(Dispatchers.IO).launch {
                 val res = LocalOfflineTtsEngine.speakOffline(context, text, language, playAudio = true)
                 mainHandler.post {
+                    abandonAudioFocus()
                     _isSpeaking.value = false
                     if (!res.success) {
-                        // Preserve written answer and surface clear TTS error
                         _errorMessage.value = res.errorMessage
+                        _ttsPlaybackState.value = TtsPlaybackState.ERROR
                         _assistantState.value = AssistantState.ERROR
                     } else {
+                        _ttsPlaybackState.value = if (_isMuted.value) TtsPlaybackState.MUTED else TtsPlaybackState.COMPLETED
                         _assistantState.value = AssistantState.READY
                     }
                 }
@@ -601,17 +663,12 @@ class VoiceAssistantManager(
             return
         }
 
-        val isOfflineNow = !com.bolkisan.farmer.util.NetworkObserver.isNetworkAvailable(context)
-        if (isOfflineNow) {
-            // Do NOT silently fall back to English or Google cloud TTS while offline; preserve written answer
-            _errorMessage.value = "Offline TTS voice pack for $language is not installed. Written answer is preserved."
-            _isSpeaking.value = false
-            _assistantState.value = AssistantState.READY
+        val tts = ttsEngine
+        if (tts == null || !isTtsInitialized) {
+            pendingSpeakText = text
+            pendingSpeakLanguage = language
             return
         }
-
-        val tts = ttsEngine ?: return
-        if (!isTtsInitialized) return
 
         tts.stop()
 
@@ -634,20 +691,36 @@ class VoiceAssistantManager(
             if (tts.isLanguageAvailable(baseLocale) >= TextToSpeech.LANG_AVAILABLE) {
                 tts.language = baseLocale
             } else {
+                val isOfflineNow = !com.bolkisan.farmer.util.NetworkObserver.isNetworkAvailable(context)
+                if (isOfflineNow && (normTag == "te-IN" || normTag == "hi-IN")) {
+                    _errorMessage.value = "TTS voice for $normTag is unavailable offline. Written answer is preserved."
+                    _isSpeaking.value = false
+                    _ttsPlaybackState.value = TtsPlaybackState.ERROR
+                    _assistantState.value = AssistantState.READY
+                    return
+                }
                 tts.language = Locale.US
             }
         }
 
-        // Clean text of markdown, bracketed citations, and raw Latin names
         val speechClean = OfflineSpeechService.cleanSpokenText(text, language)
         if (speechClean.isBlank()) return
 
-        val utteranceId = "bolkisan_voice_${System.currentTimeMillis()}"
+        val chunks = splitSpeechIntoChunks(speechClean, maxChunkLen = 600)
+        if (chunks.isEmpty()) return
+
+        requestAudioFocus()
         ttsStartTimeMs = SystemClock.elapsedRealtime()
         _isSpeaking.value = true
+        _ttsPlaybackState.value = TtsPlaybackState.SPEAKING
         _assistantState.value = AssistantState.SPEAKING
-        // Operates fully offline on Android with standard built-in voice data
-        tts.speak(speechClean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+
+        val baseId = "bolkisan_voice_${System.currentTimeMillis()}"
+        finalUtteranceId = "${baseId}_${chunks.lastIndex}"
+        chunks.forEachIndexed { idx, chunk ->
+            val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            tts.speak(chunk, queueMode, null, "${baseId}_$idx")
+        }
     }
 
     fun checkOfflineAsrReadiness(): OfflineAsrStatus = OfflineSpeechService.checkOfflineAsrReadiness(context)
@@ -655,6 +728,53 @@ class VoiceAssistantManager(
     fun checkOfflineTtsReadiness(): OfflineTtsStatus = OfflineSpeechService.checkOfflineTtsReadiness(context, ttsEngine)
 
     companion object {
+        /**
+         * Splits long speech text into sentence-safe chunks under [maxChunkLen] characters
+         * so Android TTS never truncates long agricultural advisories.
+         */
+        fun splitSpeechIntoChunks(text: String, maxChunkLen: Int = 600): List<String> {
+            val clean = text.trim()
+            if (clean.isEmpty()) return emptyList()
+            if (clean.length <= maxChunkLen) return listOf(clean)
+
+            val sentences = clean.split(Regex("(?<=[\\.\\!\\?।\\n])\\s+"))
+            val chunks = mutableListOf<String>()
+            val current = StringBuilder()
+
+            for (sentence in sentences) {
+                val s = sentence.trim()
+                if (s.isEmpty()) continue
+                if (s.length > maxChunkLen) {
+                    if (current.isNotEmpty()) {
+                        chunks.add(current.toString().trim())
+                        current.clear()
+                    }
+                    var start = 0
+                    while (start < s.length) {
+                        val end = (start + maxChunkLen).coerceAtMost(s.length)
+                        val splitAt = if (end < s.length) {
+                            s.lastIndexOf(' ', end).takeIf { it > start + 20 } ?: end
+                        } else end
+                        chunks.add(s.substring(start, splitAt).trim())
+                        start = splitAt + if (splitAt < s.length && s[splitAt] == ' ') 1 else 0
+                    }
+                } else if (current.length + s.length + 1 > maxChunkLen) {
+                    if (current.isNotEmpty()) {
+                        chunks.add(current.toString().trim())
+                        current.clear()
+                    }
+                    current.append(s)
+                } else {
+                    if (current.isNotEmpty()) current.append(" ")
+                    current.append(s)
+                }
+            }
+            if (current.isNotEmpty()) {
+                chunks.add(current.toString().trim())
+            }
+            return chunks
+        }
+
         fun normalizeLanguageTag(language: String?): String {
             val clean = language?.lowercase()?.trim() ?: return "te-IN"
             return when {
@@ -760,9 +880,14 @@ class VoiceAssistantManager(
     }
 
     fun stopSpeaking() {
+        pendingSpeakText = null
+        pendingSpeakLanguage = null
+        finalUtteranceId = null
         LocalOfflineTtsEngine.stopPlayback()
         ttsEngine?.stop()
+        abandonAudioFocus()
         _isSpeaking.value = false
+        _ttsPlaybackState.value = if (_isMuted.value) TtsPlaybackState.MUTED else TtsPlaybackState.IDLE
         if (_assistantState.value == AssistantState.SPEAKING) {
             _assistantState.value = AssistantState.READY
         }
@@ -770,7 +895,9 @@ class VoiceAssistantManager(
 
     fun pauseSpeaking() {
         ttsEngine?.stop()
+        abandonAudioFocus()
         _isSpeaking.value = false
+        _ttsPlaybackState.value = if (_isMuted.value) TtsPlaybackState.MUTED else TtsPlaybackState.IDLE
         if (_assistantState.value == AssistantState.SPEAKING) {
             _assistantState.value = AssistantState.READY
         }
@@ -781,12 +908,20 @@ class VoiceAssistantManager(
         speak(text, lastSpokenLanguage)
     }
 
+    fun setMuted(muted: Boolean) {
+        _isMuted.value = muted
+        prefs.edit().putBoolean("ai_tts_muted", muted).apply()
+        if (muted) {
+            stopSpeaking()
+            _ttsPlaybackState.value = TtsPlaybackState.MUTED
+        } else {
+            _ttsPlaybackState.value = TtsPlaybackState.IDLE
+        }
+    }
+
     fun toggleMute(): Boolean {
         val newMuted = !_isMuted.value
-        _isMuted.value = newMuted
-        if (newMuted) {
-            stopSpeaking()
-        }
+        setMuted(newMuted)
         return newMuted
     }
 

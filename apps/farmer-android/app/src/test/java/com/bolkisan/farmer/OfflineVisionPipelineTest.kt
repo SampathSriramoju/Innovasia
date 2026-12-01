@@ -183,6 +183,6 @@ class OfflineVisionPipelineTest {
         )
         assertNull(dto.confidence)
         assertEquals("OFFLINE_VISION", dto.mode)
-        assertEquals(1, dto.visualObservations.size)
+        assertEquals(1, dto.visualObservations?.size)
     }
 }

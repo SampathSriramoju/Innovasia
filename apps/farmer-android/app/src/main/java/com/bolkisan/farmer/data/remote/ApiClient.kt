@@ -90,8 +90,8 @@ object ApiClient {
         }
         .addInterceptor(logging)
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     fun getDevBackendIp(): String = BuildConfig.DEV_BACKEND_IP

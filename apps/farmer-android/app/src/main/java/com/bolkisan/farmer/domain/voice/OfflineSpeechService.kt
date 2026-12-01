@@ -395,8 +395,16 @@ class OfflineSpeechService(
                 .replace(Regex("\\[.*?\\]"), "")
                 .replace(Regex("\\((?:KB|Doc|ICAR|CIBRC|Source|Ref).*?\\)", RegexOption.IGNORE_CASE), "")
 
-            // 3. Strip URLs, links, and markdown syntax
-            val clean = withoutCitations
+            // 3. Strip URLs, links, tables, and markdown syntax while preserving natural pauses
+            val withHeadingPauses = withoutCitations
+                .replace(Regex("(?m)^\\s*#{1,4}\\s+(.+)$")) { m -> "${m.groupValues[1].trim()}. " }
+                .replace(Regex("(?m)^\\s*\\*\\*([^*]{2,60})\\*\\*:?\\s*$")) { m -> "${m.groupValues[1].trim()}. " }
+                .replace(Regex("(?m)^\\s*\\|(?:\\s*:?-+:?\\s*\\|)+\\s*$"), "")
+                .replace(Regex("(?m)^\\s*\\|(.+)\\|\\s*$")) { m ->
+                    m.groupValues[1].split("|").joinToString(", ") { it.trim() } + ". "
+                }
+
+            val clean = withHeadingPauses
                 .replace(Regex("https?://\\S+"), "")
                 .replace(Regex("\\[(.*?)\\]\\(.*?\\)"), "$1")
                 .replace("*", "")
@@ -404,9 +412,11 @@ class OfflineSpeechService(
                 .replace("_", "")
                 .replace("`", "")
                 .replace("~", "")
-                .replace(Regex("(?m)^\\s*[-*•]\\s+"), "") // Bullets
-                .replace(Regex("(?m)^\\s*📚.*$"), "")
-                .replace(Regex("(?m)^\\s*(?:ప్రామాణిక|ఆధారం|మూలం|సమాచారం|సమాచార మూలం|स्रोत|संदर्भ|Source|Citation)[^:\n]*:.*$"), "")
+                .replace(Regex("(?m)^\\s*[-*•▪]\\s+"), "") // Bullets
+                .replace(Regex("(?m)^\\s*[📚🌱⚠️🛡️🌾💧🚛💰🧪🧑‍🌾⚡📦🟢🔴🟡✅❌•].*$")) { m ->
+                    m.value.replace(Regex("[📚🌱⚠️🛡️🌾💧🚛💰🧪🧑‍🌾⚡📦🟢🔴🟡✅❌]"), "").trim()
+                }
+                .replace(Regex("(?m)^\\s*(?:ప్రామాణిక|ఆధారం|మూలం|సమాచారం|సమాచార మూలం|మూలాలు|स्रोत|संदर्भ|Source|Sources|Citation)[^:\\n]*:.*$"), "")
                 .replace(Regex("\\s+"), " ")
                 .trim()
 

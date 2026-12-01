@@ -328,6 +328,48 @@ async def post_message_to_conversation(
             "citations": ["CIBRC Regulatory Database"]
         }
 
+    # Agricultural Decision Engine Check (Weather, Irrigation, Crop Planning, Spraying, Profit, Selling)
+    from app.services.agricultural_decision_engine import agricultural_decision_engine
+    agro_intent = agricultural_decision_engine.detect_agricultural_intent(query_text)
+    if agro_intent in ["weather_inquiry", "irrigation_advice", "spray_advisory", "crop_planning", "crop_profit", "selling_decision"]:
+        decision_result = await agricultural_decision_engine.process_decision_query(
+            query_text=query_text,
+            language=query_lang,
+            crop_name=crop,
+            district=farmer_context.get("district") if farmer_context else "Warangal",
+            state=farmer_context.get("state") if farmer_context else "Telangana",
+            farmer_profile_context=farmer_context,
+            db=db
+        )
+        generated_text = decision_result["response_text"]
+        citations = decision_result.get("citations", ["Bol Kisan Agricultural Intelligence System"])
+
+        conv.message_count += 2
+        conv.updated_at = datetime.now(timezone.utc)
+
+        ai_msg = ConversationMessage(
+            conversation_id=conv.id,
+            sender_type="AI",
+            original_query=query_text,
+            transcript="",
+            response=generated_text,
+            source_citations=citations,
+            language=lang,
+            is_safe=True,
+            is_escalated=False
+        )
+        db.add(ai_msg)
+        db.commit()
+
+        return {
+            "status": "answered",
+            "is_safe": True,
+            "is_escalated": False,
+            "response_text": generated_text,
+            "language": lang,
+            "citations": citations
+        }
+
     # Safe Query: RAG retrieval & Gemini synthesis
     retrieved_chunks = rag_service.retrieve(query=query_text, crop=crop, top_k=5)
     safety_context = {

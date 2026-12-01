@@ -259,14 +259,15 @@ class DenseMultilingual384Embedder:
         if not tokens:
             return vec
 
-        for token in tokens:
-            for concept, seed in self.concept_seeds.items():
-                if concept in token:
-                    pos = (seed * 7) % 128
-                    vec[pos] += 2.5
-                    vec[(pos + 1) % 128] += 1.2
-                    vec[(pos + 2) % 128] += 0.8
+        joined = " ".join(tokens)
+        for concept, seed in self.concept_seeds.items():
+            if (" " in concept and concept in joined) or any(concept in tok for tok in tokens):
+                pos = (seed * 7) % 128
+                vec[pos] += 2.5
+                vec[(pos + 1) % 128] += 1.2
+                vec[(pos + 2) % 128] += 0.8
 
+        for token in tokens:
             # Python's hash is salted per process.  Retrieval vectors must be
             # stable across restarts or the same question returns different RAG
             # evidence after a deployment.
@@ -412,7 +413,8 @@ class RAGService:
                         "source_org": source_org,
                         "title": chunk.get("title", ""),
                         "crop": chunk.get("crop"),
-                        "target": None,
+                        "target": chunk.get("target") or chunk.get("disease") or chunk.get("pest"),
+                        "language": chunk.get("language", "en"),
                         "content": chunk.get("content", ""),
                         "citation": chunk.get("citation", f"[{c_id} - {source_org}] {chunk.get('title', '')}"),
                         "raw_item": chunk
@@ -1008,8 +1010,8 @@ class RAGService:
                     if doc_crop_norm != crop_clean:
                         # Strictly reject document from a different crop
                         continue
-                elif not doc_crop_norm and doc_col in ["KB01", "KB02", "KB03", "KB04", "KB05", "KB07", "KB08", "KB20"]:
-                    # Crop-specific collection document missing a valid crop match -> do not attribute to this crop
+                elif not doc_crop_norm:
+                    # Blank/empty crop metadata must not match every crop-specific query
                     continue
             else:
                 # When no crop is specified or detected in the query:

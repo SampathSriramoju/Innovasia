@@ -90,7 +90,17 @@ fun HomeScreen(
     val listState = rememberLazyListState()
 
     val isOnline by repository.isOnline.collectAsState()
+    val isServerReachable by repository.isServerReachable.collectAsState()
+    val isGeminiVisionAvailable by repository.isGeminiVisionAvailable.collectAsState()
     val historyList by repository.historyFlow.collectAsState()
+
+    LaunchedEffect(isOnline) {
+        if (isOnline) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.checkBackendConnection()
+            }
+        }
+    }
     val currentLang by repository.languageFlow.collectAsState()
     val offlineModelStatus by com.bolkisan.farmer.domain.OfflineModelManager.modelStatus.collectAsState()
     val strings = remember(currentLang) { appStrings(currentLang) }
@@ -137,15 +147,20 @@ fun HomeScreen(
     val isMuted by voiceManager.isMuted.collectAsState()
     val voiceError by voiceManager.errorMessage.collectAsState()
     val isOfflineModelMissing by voiceManager.isOfflineModelMissing.collectAsState()
+    var lastAutoSpokenItemId by remember { mutableStateOf<String?>(historyList.firstOrNull()?.id) }
 
-    // Clean spoken text helper
-    fun sanitizeForSpeech(raw: String): String {
-        return raw
-            .replace(Regex("\\[.*?\\]"), "")
-            .replace("*", "")
-            .replace("#", "")
-            .replace(Regex("(?m)^\\s*(?:ఆధారం|మూలం|स्रोत|Source|Citation)\\s*:.*$"), "")
-            .trim()
+    // Detect answer language from script so Telugu/Hindi/English answers speak in their actual language
+    fun detectSpeechLanguage(answerText: String, fallbackLang: String): String {
+        val hasTelugu = answerText.any { it in '\u0C00'..'\u0C7F' }
+        if (hasTelugu) return "te"
+        val hasHindi = answerText.any { it in '\u0900'..'\u097F' }
+        if (hasHindi) return "hi"
+        return if (fallbackLang in listOf("te", "hi", "en")) fallbackLang else "en"
+    }
+
+    // Clean spoken text helper (delegates to OfflineSpeechService.cleanSpokenText for Markdown/table/heading/citation cleanup)
+    fun sanitizeForSpeech(raw: String, lang: String = currentLang): String {
+        return com.bolkisan.farmer.domain.voice.OfflineSpeechService.cleanSpokenText(raw, lang)
     }
 
     // Submit question directly to unified conversational backend
@@ -155,6 +170,7 @@ fun HomeScreen(
         if (cleanQuery.isBlank() && photoFile == null) return
 
         voiceManager.stopSpeaking()
+        speakingItemId = null
         voiceManager.setProcessingState()
         lastSubmitError = null
         val savedQuery = typedQuery
@@ -185,6 +201,20 @@ fun HomeScreen(
                 // Scroll to newest message
                 if (historyList.isNotEmpty()) {
                     listState.animateScrollToItem(0)
+                }
+
+                // Automatically speak newly generated AI answer (only once per new item, respecting mute)
+                val newestItem = repository.historyFlow.value.firstOrNull()
+                if (newestItem != null && newestItem.id != lastAutoSpokenItemId) {
+                    lastAutoSpokenItemId = newestItem.id
+                    if (!isMuted && newestItem.answer.isNotBlank()) {
+                        val speechLang = detectSpeechLanguage(newestItem.answer, currentLang)
+                        val cleaned = sanitizeForSpeech(newestItem.answer, speechLang)
+                        if (cleaned.isNotBlank()) {
+                            speakingItemId = newestItem.id
+                            voiceManager.speak(cleaned, speechLang)
+                        }
+                    }
                 }
             } else {
                 typedQuery = savedQuery
@@ -293,9 +323,41 @@ fun HomeScreen(
     ) { success ->
         if (success && cameraTempFile != null) {
             val file = cameraTempFile!!
-            val bm = normalizeImageOrientationAndScale(file)
-            attachedPhotoFile = file
-            attachedPhotoBitmap = bm?.asImageBitmap()
+            coroutineScope.launch {
+                val bm = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    normalizeImageOrientationAndScale(file)
+                }
+                if (bm != null) {
+                    attachedPhotoFile = file
+                    attachedPhotoBitmap = bm.asImageBitmap()
+                    lastSubmitError = null
+                } else {
+                    Toast.makeText(context, "Could not decode captured photo", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    // Runtime Camera Permission Launcher for HomeScreen Camera Attachment
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            try {
+                val photoFile = File(context.cacheDir, "bolkisan_camera_${System.currentTimeMillis()}.jpg")
+                cameraTempFile = photoFile
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    photoFile
+                )
+                cameraPhotoUri = uri
+                takePhotoLauncher.launch(uri)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(context, "Camera permission is required to capture crop photos", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -304,18 +366,28 @@ fun HomeScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
-            try {
-                val file = File(context.cacheDir, "bolkisan_gallery_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(it)?.use { input ->
-                    FileOutputStream(file).use { out ->
-                        input.copyTo(out)
+            coroutineScope.launch {
+                try {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val file = File(context.cacheDir, "bolkisan_gallery_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(it)?.use { input ->
+                            FileOutputStream(file).use { out ->
+                                input.copyTo(out)
+                            }
+                        }
+                        val bm = normalizeImageOrientationAndScale(file)
+                        file to bm
                     }
+                    if (result.second != null) {
+                        attachedPhotoFile = result.first
+                        attachedPhotoBitmap = result.second?.asImageBitmap()
+                        lastSubmitError = null
+                    } else {
+                        Toast.makeText(context, "Could not decode selected image", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Could not load image", Toast.LENGTH_SHORT).show()
                 }
-                val bm = normalizeImageOrientationAndScale(file)
-                attachedPhotoFile = file
-                attachedPhotoBitmap = bm?.asImageBitmap()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Could not load image", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -403,11 +475,12 @@ fun HomeScreen(
                                 offlineCaps.totalRamGb >= 4 && offlineCaps.freeRamMb >= 800
                         }
 
-                        val statusBg = if (isOnline) Color(0xFFDCFCE7) else if (isSlmReady) Color(0xFFF5F3FF) else Color(0xFFFFFBEB)
-                        val statusBorder = if (isOnline) Color(0xFF86EFAC) else if (isSlmReady) Color(0xFFDDD6FE) else Color(0xFFFDE68A)
-                        val statusDot = if (isOnline) Color(0xFF16A34A) else if (isSlmReady) Color(0xFF7C3AED) else Color(0xFFD97706)
-                        val statusLabel = if (isOnline) "ONLINE" else if (isSlmReady) "SLM READY" else "OFFLINE"
-                        val statusTextColor = if (isOnline) Color(0xFF14532D) else if (isSlmReady) Color(0xFF5B21B6) else Color(0xFF92400E)
+                        val backendOnline = isOnline && isServerReachable
+                        val statusBg = if (backendOnline) Color(0xFFDCFCE7) else if (isOnline) Color(0xFFFEF3C7) else if (isSlmReady) Color(0xFFF5F3FF) else Color(0xFFFFFBEB)
+                        val statusBorder = if (backendOnline) Color(0xFF86EFAC) else if (isOnline) Color(0xFFFDE68A) else if (isSlmReady) Color(0xFFDDD6FE) else Color(0xFFFDE68A)
+                        val statusDot = if (backendOnline) Color(0xFF16A34A) else if (isOnline) Color(0xFFD97706) else if (isSlmReady) Color(0xFF7C3AED) else Color(0xFFD97706)
+                        val statusLabel = if (backendOnline) "ONLINE" else if (isOnline) "SERVER OFFLINE" else if (isSlmReady) "SLM READY" else "OFFLINE"
+                        val statusTextColor = if (backendOnline) Color(0xFF14532D) else if (isOnline) Color(0xFF92400E) else if (isSlmReady) Color(0xFF5B21B6) else Color(0xFF92400E)
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -793,52 +866,120 @@ fun HomeScreen(
                                     contrastColor = Color(0xFF0F172A)
                                 )
 
-                                // Citations / CIBRC Records
-                                if (item.citations.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                // Deduplicated Source References
+                                val uniqueCitations = remember(item.citations) {
+                                    com.bolkisan.farmer.presentation.common.deduplicateCitations(item.citations)
+                                }
+                                if (uniqueCitations.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.5.dp)
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = item.citations.joinToString(" • "),
+                                        text = when (currentLang) {
+                                            "te" -> "మూలాలు"
+                                            "hi" -> "स्रोत"
+                                            else -> "Sources"
+                                        },
                                         fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MutedSlate
+                                        fontWeight = FontWeight.Bold,
+                                        color = ForestGreenPrimary
                                     )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    uniqueCitations.forEach { src ->
+                                        Text(
+                                            text = "• $src",
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MutedSlate
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                // Small Sound Repeat Button + Escalate / Ticket Status Row
+                                // Speaker (Mute/Unmute) + Repeat Buttons + Escalate / Ticket Status Row
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val isThisSpeaking = assistantState == AssistantState.SPEAKING && speakingItemId == item.id
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isThisSpeaking) Color(0xFFDCFCE7) else Color(0xFFF1F5F9),
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            1.dp,
-                                            if (isThisSpeaking) ForestGreenPrimary else Color(0xFFE2E8F0)
-                                        ),
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clickable {
-                                                if (isThisSpeaking) {
-                                                    voiceManager.stopSpeaking()
-                                                    speakingItemId = null
-                                                } else {
-                                                    speakingItemId = item.id
-                                                    voiceManager.speak(sanitizeForSpeech(item.answer), currentLang)
-                                                }
-                                            }
+                                    val isThisSpeaking = !isMuted && isSpeaking && speakingItemId == item.id
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (isThisSpeaking) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                                contentDescription = if (isThisSpeaking) "Stop speaking" else "Listen again",
-                                                tint = if (isThisSpeaking) ForestGreenPrimary else MutedSlate,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                        // 1. Speaker / Mute Toggle Button (44.dp touch target)
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = when {
+                                                isMuted -> Color(0xFFFEE2E2)
+                                                isThisSpeaking -> Color(0xFFDCFCE7)
+                                                else -> MintCreamBg
+                                            },
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                when {
+                                                    isMuted -> Color(0xFFFCA5A5)
+                                                    isThisSpeaking -> ForestGreenPrimary
+                                                    else -> SproutBorder
+                                                }
+                                            ),
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    val nowMuted = voiceManager.toggleMute()
+                                                    if (nowMuted) {
+                                                        speakingItemId = null
+                                                    }
+                                                }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                                    contentDescription = if (isMuted) "Unmute voice responses" else "Mute voice responses",
+                                                    tint = if (isMuted) Color(0xFFB91C1C) else ForestGreenPrimary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+
+                                        // 2. Repeat Button (44.dp touch target)
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isThisSpeaking) Color(0xFFDCFCE7) else MintCreamBg,
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                if (isThisSpeaking) ForestGreenPrimary else SproutBorder
+                                            ),
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    if (isMuted) {
+                                                        val muteNotice = when (currentLang) {
+                                                            "te" -> "వాయిస్ మ్యూట్‌లో ఉంది. వినడానికి స్పీకర్ బటన్ నొక్కండి."
+                                                            "hi" -> "आवाज़ म्यूट है। सुनने के लिए स्पीकर बटन दबाएं।"
+                                                            else -> "Voice playback is muted. Tap the speaker icon to unmute."
+                                                        }
+                                                        Toast.makeText(context, muteNotice, Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        voiceManager.stopSpeaking()
+                                                        speakingItemId = item.id
+                                                        val speechLang = detectSpeechLanguage(item.answer, currentLang)
+                                                        voiceManager.speak(sanitizeForSpeech(item.answer, speechLang), speechLang)
+                                                    }
+                                                }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Replay,
+                                                    contentDescription = "Repeat answer",
+                                                    tint = ForestGreenPrimary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
                                         }
                                     }
 
@@ -945,17 +1086,19 @@ fun HomeScreen(
 
                 // Space for floating bottom voice dock
                 item {
-                    Spacer(modifier = Modifier.height(48.dp))
+                    Spacer(modifier = Modifier.height(96.dp))
                 }
             }
 
             // =========================================================================
-            // FLOATING VOICE CONTROL DECK (BOTTOM-D悵CKED, VOICE-FIRST)
+            // FLOATING VOICE CONTROL DECK (BOTTOM-DOCKED, VOICE-FIRST)
             // =========================================================================
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
                     .background(Color.Transparent),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1298,28 +1441,29 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Central Voice Control Deck with Compact Animated Mic (Sleek Space-Optimized Bar)
+                // 4. Central Voice Control Deck with Accessible Touch-Friendly Controls
                 Surface(
-                    shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                     modifier = Modifier.fillMaxWidth(),
                     color = CardWhite,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 4.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 2.dp),
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Left: Attachment (+) Button
+                        // Left: Attachment (+) Button (44.dp accessible touch target)
                         Surface(
                             shape = CircleShape,
                             color = MintCreamBg,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
+                            border = androidx.compose.foundation.BorderStroke(1.2.dp, SproutBorder),
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(44.dp)
+                                .clip(CircleShape)
                                 .clickable { showAttachmentSheet = true }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1327,25 +1471,26 @@ fun HomeScreen(
                                     Icons.Default.Add,
                                     contentDescription = "Attach photo",
                                     tint = ForestGreenPrimary,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
 
-                        // Center: Compact Animated Central Microphone Button
+                        // Center: Animated Central Microphone Button (64.dp outer / 52.dp inner)
                         LargeCentralMicButton(
                             assistantState = assistantState,
                             rmsLevel = rmsLevel,
                             onClick = { handleMicTapped() }
                         )
 
-                        // Right: Keyboard / Text Chat Toggle Button
+                        // Right: Keyboard / Text Chat Toggle Button (44.dp accessible touch target)
                         Surface(
                             shape = CircleShape,
                             color = if (isKeyboardOpen) ForestGreenPrimary else MintCreamBg,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, SproutBorder),
+                            border = androidx.compose.foundation.BorderStroke(1.2.dp, SproutBorder),
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(44.dp)
+                                .clip(CircleShape)
                                 .clickable { isKeyboardOpen = !isKeyboardOpen }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1353,7 +1498,7 @@ fun HomeScreen(
                                     Icons.Default.Keyboard,
                                     contentDescription = "Toggle Keyboard",
                                     tint = if (isKeyboardOpen) Color.White else ForestGreenPrimary,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
@@ -1455,18 +1600,22 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .clickable {
                             showAttachmentSheet = false
-                            try {
-                                val photoFile = File(context.cacheDir, "bolkisan_camera_${System.currentTimeMillis()}.jpg")
-                                cameraTempFile = photoFile
-                                val uri = androidx.core.content.FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    photoFile
-                                )
-                                cameraPhotoUri = uri
-                                takePhotoLauncher.launch(uri)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                try {
+                                    val photoFile = File(context.cacheDir, "bolkisan_camera_${System.currentTimeMillis()}.jpg")
+                                    cameraTempFile = photoFile
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        photoFile
+                                    )
+                                    cameraPhotoUri = uri
+                                    takePhotoLauncher.launch(uri)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Could not open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             }
                         }
                 ) {
@@ -1592,20 +1741,20 @@ fun LargeCentralMicButton(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(40.dp)
+        modifier = Modifier.size(64.dp)
     ) {
         // Multi-layer glowing ripples when listening
         if (isListening) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(62.dp)
                     .scale(pulseScale2 * (1f + rmsLevel * 0.15f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.18f))
             )
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(56.dp)
                     .scale(pulseScale1 * (1f + rmsLevel * 0.12f))
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.30f))
@@ -1613,29 +1762,29 @@ fun LargeCentralMicButton(
         } else if (isSpeaking) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(56.dp)
                     .scale(pulseScale1)
                     .clip(CircleShape)
                     .background(buttonColor.copy(alpha = 0.22f))
             )
         }
 
-        // Center Button Circle
+        // Center Button Circle (52.dp inner green circle)
         Surface(
             shape = CircleShape,
             color = buttonColor,
             modifier = Modifier
-                .size(34.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClick),
-            shadowElevation = 2.dp
+            shadowElevation = 4.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isProcessing) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(22.dp),
                         color = Color.White,
-                        strokeWidth = 2.dp
+                        strokeWidth = 2.5.dp
                     )
                 } else {
                     Icon(
@@ -1646,7 +1795,7 @@ fun LargeCentralMicButton(
                         },
                         contentDescription = if (isListening) "Stop Listening" else "Speak to Bol Kisan",
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
