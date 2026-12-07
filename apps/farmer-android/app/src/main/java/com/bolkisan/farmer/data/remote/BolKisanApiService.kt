@@ -139,20 +139,34 @@ interface BolKisanApiService {
     @GET("market-prices/sync-status")
     suspend fun getMarketPricesSyncStatus(): Response<MandiSyncStatusDto>
 
-    // SMS INTEGRATION API
-    @POST("sms/incoming")
-    suspend fun sendSMSIncoming(
-        @Body request: SMSIncomingRequestDto
-    ): Response<SMSIncomingResponseDto>
+    // DIRECT FARMER-OFFICER MESSAGING API
+    @GET("messages/conversations")
+    suspend fun getDirectConversations(): Response<DirectConversationsResponseDto>
 
-    @GET("sms/history")
-    suspend fun getSMSHistory(
-        @Query("phone_number") phoneNumber: String
-    ): Response<SMSHistoryResponseDto>
+    @GET("messages/conversations/{conversation_id}/messages")
+    suspend fun getDirectMessages(
+        @Path("conversation_id") conversationId: String,
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0
+    ): Response<DirectMessagesPageResponseDto>
 
-    @GET("sms/segment-calc")
-    suspend fun calculateSMSSegments(
-        @Query("text") text: String
-    ): Response<SMSSegmentCalcResponseDto>
+    @POST("messages/conversations/{conversation_id}/messages")
+    suspend fun sendDirectMessage(
+        @Path("conversation_id") conversationId: String,
+        @Body request: SendDirectMessageRequestDto
+    ): Response<SendDirectMessageResponseDto>
+
+    @POST("messages/conversations/{conversation_id}/read")
+    suspend fun markDirectConversationRead(
+        @Path("conversation_id") conversationId: String
+    ): Response<MarkReadResponseDto>
+
+    @GET("messages/unread-count")
+    suspend fun getUnreadMessageCount(): Response<UnreadCountResponseDto>
+
+    @GET("messages/notifications")
+    suspend fun getMessageNotifications(
+        @Query("limit") limit: Int = 20
+    ): Response<NotificationsListResponseDto>
 }
 

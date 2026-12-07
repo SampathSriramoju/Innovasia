@@ -25,9 +25,10 @@ interface OfficerDashboardProps {
   initialOfficerStatus?: OfficerAvailabilityStatus;
   onStatusChange?: (status: OfficerAvailabilityStatus) => void;
   onOpenDirectory?: () => void;
+  onMessageFarmer?: (farmerId: string, ticketId?: string | null) => void;
 }
 
-export const OfficerDashboard: React.FC<OfficerDashboardProps> = () => {
+export const OfficerDashboard: React.FC<OfficerDashboardProps> = ({ onMessageFarmer }) => {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all'); // 'all', 'open', 'resolved', 'urgent'
@@ -712,6 +713,7 @@ export const OfficerDashboard: React.FC<OfficerDashboardProps> = () => {
           onStatusChange={async () => {
             await loadTickets();
           }}
+          onMessageFarmer={onMessageFarmer ? (farmerId, ticketId) => onMessageFarmer(farmerId, ticketId) : undefined}
         />
       )}
 

@@ -9,7 +9,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.bolkisan.farmer.data.local.entities.MandiPriceEntity
 import com.bolkisan.farmer.data.local.entities.OfflineKnowledgeEntity
 import com.bolkisan.farmer.data.local.entities.PendingSyncTicketEntity
-import com.bolkisan.farmer.data.local.entities.SMSMessageEntity
 import com.bolkisan.farmer.data.local.entities.TicketMessageEntity
 
 @Database(
@@ -17,17 +16,15 @@ import com.bolkisan.farmer.data.local.entities.TicketMessageEntity
         OfflineKnowledgeEntity::class,
         PendingSyncTicketEntity::class,
         MandiPriceEntity::class,
-        TicketMessageEntity::class,
-        SMSMessageEntity::class
+        TicketMessageEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun offlineKnowledgeDao(): OfflineKnowledgeDao
     abstract fun mandiPriceDao(): MandiPriceDao
     abstract fun ticketMessageDao(): TicketMessageDao
-    abstract fun smsMessageDao(): SMSMessageDao
 
     companion object {
         @Volatile
@@ -84,6 +81,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS sms_messages")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -91,7 +94,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "bolkisan_farmer.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .fallbackToDestructiveMigration()
                     .addCallback(KnowledgePrepopulator.getDatabaseCallback { getDatabase(context) })
                     .build()

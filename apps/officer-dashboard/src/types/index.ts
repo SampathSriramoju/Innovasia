@@ -353,4 +353,76 @@ export interface IvrErrorPayload {
   caller_number?: string;
 }
 
+export interface FarmerDirectoryItem {
+  id: string;
+  full_name: string;
+  phone_number: string;
+  preferred_lang?: string;
+  state?: string;
+  district?: string;
+  mandal?: string;
+  village?: string;
+  soil_type?: string;
+  irrigation_source?: string;
+  land_size_acres?: number | null;
+  primary_crop?: string | null;
+  crops?: any[];
+  existing_conversation_id?: string | null;
+}
+
+export interface DirectMessageItem {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  sender_role: 'farmer' | 'extension_officer' | string;
+  message_text: string;
+  created_at: string;
+  delivered_at?: string | null;
+  read_at?: string | null;
+  // Local UI state for failed/retrying messages
+  localStatus?: 'sending' | 'failed';
+}
+
+export interface DirectConversationParty {
+  id: string;
+  name: string;
+  role: string;
+  designation?: string;
+  phone_number?: string;
+  village?: string;
+  mandal?: string;
+  district?: string;
+  state?: string;
+  primary_crop?: string;
+  soil_type?: string;
+  land_size_acres?: number | null;
+  is_online?: boolean;
+}
+
+export interface DirectConversationItem {
+  id: string;
+  farmer_id: string;
+  officer_id: string;
+  related_ticket_id?: string | null;
+  related_ticket_number?: string | null;
+  created_at: string;
+  updated_at: string;
+  last_message_at: string;
+  last_message?: DirectMessageItem | null;
+  unread_count: number;
+  farmer_recently_contacted: boolean;
+  other_party: DirectConversationParty;
+}
+
+export interface OfficerNotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  conversation_id?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+
 

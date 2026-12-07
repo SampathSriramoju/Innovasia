@@ -7,7 +7,9 @@ import {
   MapPin, 
   Users, 
   ChevronDown, 
-  Check 
+  Check,
+  MessageSquare,
+  ClipboardList
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -16,6 +18,9 @@ interface NavbarProps {
   officerStatus?: OfficerAvailabilityStatus;
   onStatusChange?: (status: OfficerAvailabilityStatus) => void;
   onOpenDirectory?: () => void;
+  activeTab?: 'tickets' | 'messages';
+  onTabChange?: (tab: 'tickets' | 'messages') => void;
+  unreadMessageCount?: number;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
@@ -23,7 +28,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   officerStatus = 'AVAILABLE',
   onStatusChange,
-  onOpenDirectory
+  onOpenDirectory,
+  activeTab = 'tickets',
+  onTabChange,
+  unreadMessageCount = 0
 }) => {
   const [currentStatus, setCurrentStatus] = useState<OfficerAvailabilityStatus>(
     officerStatus || (sessionStorage.getItem('bolkisan_officer_status') as OfficerAvailabilityStatus) || 'AVAILABLE'
@@ -98,6 +106,41 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {user && (
           <div className="flex items-center space-x-2 sm:space-x-3">
+            {/* Primary Navigation Tabs: Tickets vs Messages / Chats */}
+            {onTabChange && (
+              <div className="flex items-center bg-forest-950/70 p-1 rounded-xl border border-forest-700/80">
+                <button
+                  type="button"
+                  onClick={() => onTabChange('tickets')}
+                  className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    activeTab === 'tickets'
+                      ? 'bg-forest-700 text-white shadow-xs'
+                      : 'text-forest-200 hover:text-white'
+                  }`}
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Tickets</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTabChange('messages')}
+                  className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    activeTab === 'messages'
+                      ? 'bg-forest-700 text-white shadow-xs'
+                      : 'text-forest-200 hover:text-white'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Messages</span>
+                  {unreadMessageCount > 0 && (
+                    <span className="bg-emerald-400 text-forest-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                      {unreadMessageCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
             {/* Multi-Officer Directory Button */}
             {onOpenDirectory && (
               <button

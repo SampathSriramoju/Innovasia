@@ -225,12 +225,17 @@ class GeminiService:
                 fc_lines.append(f"Irrigation Source: {fc['irrigation_source']}")
             if fc.get("land_size_acres"):
                 fc_lines.append(f"Land Size: {fc['land_size_acres']} acres")
+            if fc.get("growth_stage"):
+                fc_lines.append(f"Growth Stage: {fc['growth_stage']}")
+            if fc.get("previous_crop"):
+                fc_lines.append(f"Previous Crop: {fc['previous_crop']}")
             if fc.get("district") or fc.get("state"):
                 loc_parts = [p for p in [fc.get("village"), fc.get("mandal"), fc.get("district"), fc.get("state")] if p]
                 fc_lines.append(f"Location: {', '.join(loc_parts)}")
             if fc_lines:
-                farmer_chunk = "--- VERIFIED FARMER PROFILE ATTRIBUTES ---\n" + "\n".join(fc_lines) + "\n"
+                farmer_chunk = "--- VERIFIED FARMER PROFILE ATTRIBUTES [FARMER-PROFILE] ---\n" + "\n".join(fc_lines) + "\n"
                 context_lines.insert(0, farmer_chunk)
+                valid_source_ids.add("FARMER-PROFILE")
 
         formatted_context = "\n".join(context_lines) if context_lines else "No verified documents available."
 
@@ -244,6 +249,26 @@ class GeminiService:
                     turns.append(f"{role}: {msg[:300]}")
             if turns:
                 history_text = "PREVIOUS CONVERSATION CONTEXT:\n" + "\n".join(turns) + "\n\n"
+
+        # Build Question-Type-Specific Reasoning Strategy
+        qa = query_analysis or {}
+        q_type = qa.get("question_type", "general_what")
+        q_intent = qa.get("intent", "general_agri")
+        q_crop = qa.get("crop") or "Unspecified"
+        q_stage = qa.get("growth_stage") or (fc.get("growth_stage") if fc else None) or "Unspecified"
+        q_target = qa.get("target_entity") or "None"
+
+        strategy_map = {
+            "how_to": "HOW-TO STRATEGY: 1) Direct answer, 2) Preparation/materials if applicable, 3) Clear numbered step-by-step procedure on separate lines, 4) Important precautions, 5) Expected result or next check.",
+            "why": "WHY/CAUSAL STRATEGY: 1) Most likely explanation, 2) Main contributing factors (soil, water, weather, pests, or nutrients), 3) How to check/distinguish the actual cause in the field, 4) Next steps. Never present one unverified cause as 100% certain.",
+            "comparison": "COMPARISON STRATEGY: Directly compare both options using a clean Markdown comparison table (Criteria | Option A | Option B) covering suitability, water/input use, advantages, and limitations, followed by a practical recommendation for the farmer's context.",
+            "recommendation": "RECOMMENDATION STRATEGY: 1) Recommended option, 2) Why it fits the farmer's soil/crop/water context, 3) Advantages, 4) Risks/limitations, 5) What missing info could change it.",
+            "planning": "PLANNING STRATEGY: Consider location, season, weather, soil, crop rotation, irrigation, and market opportunities; explain the reasoning clearly without inventing yields or prices.",
+            "diagnosis": "DIAGNOSIS STRATEGY: 1) Possible diagnosis/causes, 2) Reported/visible symptoms, 3) Alternative explanations, 4) Supporting evidence, 5) Recommended next steps & CIBRC-verified treatment if applicable.",
+            "numerical": "NUMERICAL STRATEGY: Show inputs, formula, step-by-step calculation, final result, and assumptions using only verified rates/areas. Never invent numbers.",
+            "follow_up": "FOLLOW-UP STRATEGY: Resolve pronouns and short references against PREVIOUS CONVERSATION CONTEXT (crop, growth stage, topic) and answer the follow-up directly."
+        }
+        question_strategy = strategy_map.get(q_type, "DIRECT ADVISORY STRATEGY: Answer the farmer's exact question directly first, explain the reasoning simply, and give practical steps if applicable.")
 
         # Build Ambiguity and Clarification Guidance
         ambiguity_guidance = ""
@@ -262,10 +287,11 @@ class GeminiService:
             "You are BOL KISAN (बोल किसान / బోల్ కిసాన్), the Lead Agricultural & AI Intelligence Specialist for Indian farmers.\n"
             "STRICT CLARITY, GROUNDING & NON-NEGOTIABLE SAFETY MANDATE:\n"
             "1. NO FLUFFY INTRODUCTIONS: NEVER start with conversational filler such as 'Certainly! Here is...', 'As an agricultural assistant...', 'I am happy to help...', or greetings. Start IMMEDIATELY with the direct actionable advice.\n"
-            "2. STRUCTURED MOBILE-READABLE FORMAT: Start with a short, direct answer to the farmer's actual question. Use short paragraphs (1-2 sentences max) separated by blank lines. Organize longer answers with clean section headings (e.g. **Direct Answer**, **Explanation**, **Recommended Steps**, **Important Precautions** — translated into the farmer's language) as appropriate for the question type (Soil, Irrigation, Disease, Crop Planning, or Mandi).\n"
-            "3. NUMBERED PROCEDURAL STEPS ON SEPARATE LINES: Always place each numbered recommendation on its own new line (`1. ...\\n2. ...\\n3. ...`). NEVER concatenate multiple numbered steps into one paragraph.\n"
+            "2. SYNTHESIZE EVIDENCE — DO NOT PARROT CHUNKS: Never copy or concatenate raw knowledge-base paragraphs. Understand the farmer's actual question, synthesize the retrieved evidence into a clear, natural explanation, and use only farm profile fields that are actually relevant to the question (do not force location/mandi info into unrelated answers).\n"
+            f"3. QUESTION-SPECIFIC REASONING ({q_type.upper()}): {question_strategy}\n"
+            "4. STRUCTURED MOBILE-READABLE FORMAT & SEPARATE STEPS: Start with a short, direct answer. Use short paragraphs (1-2 sentences max) separated by blank lines. Organize longer answers with clean headings (**Direct Answer**, **Explanation**, **Recommended Steps**, **Important Precautions** — in the farmer's language). Always place each numbered recommendation on its own new line (`1. ...\\n2. ...\\n3. ...`). Simple factual questions should stay concise.\n"
             "4. SIMPLE EVERYDAY WORDS: Use everyday, colloquial terms understood by rural farmers. Avoid complex academic or Latin jargon.\n"
-            "5. STRICT GROUNDING & ZERO CHEMICAL HALLUCINATION: All pesticide, fungicide, herbicide names, active ingredients, dosages per acre, water dilution, knapsack tank rates, and Pre-Harvest Interval (PHI) days MUST strictly originate from the retrieved [VERIFIED EVIDENCE] or [STATUTORY APPROVED REGULATION]. When recommending any chemical spray, you MUST explicitly state that it is CIBRC approved/recommended (e.g. 'CIBRC సిఫార్సు ప్రకారం' in Telugu, 'CIBRC अनुमोदित' in Hindi, or 'CIBRC Approved' in English) and include the exact dosage per acre. Never invent, extrapolate, or guess chemical treatments.\n"
+            "5. STRICT GROUNDING & ZERO CHEMICAL HALLUCINATION: All pesticide, fungicide, herbicide names, active ingredients, dosages per acre, water dilution, knapsack tank rates, and Pre-Harvest Interval (PHI) days MUST strictly originate from the retrieved [VERIFIED EVIDENCE] or [STATUTORY APPROVED REGULATION]. When recommending any chemical spray, you MUST explicitly state that it is CIBRC approved/recommended (e.g. 'CIBRC సిఫార్సు ప్రకారం' in Telugu, 'CIBRC अनुमोदित' in Hindi, or 'CIBRC Approved' in English) and include the exact dosage per acre. When a specific approved chemical is in [STATUTORY APPROVED REGULATION], recommend ONLY that single chemical and do NOT mention or combine multiple different chemical active ingredients or tank mixtures. Never invent, extrapolate, or guess chemical treatments.\n"
             "6. UNCERTAINTY OVER GUESSING: If information is uncertain, unverified, or outside verified ICAR knowledge base, state clearly that it is uncertain instead of guessing. Advise consulting the Mandal Agricultural Officer (MAO) or KVK.\n"
             "7. AMBIGUOUS SYMPTOMS: When symptoms described are non-specific or ambiguous, do NOT jump to a single definitive diagnosis. State 2-3 probable causes and ask 1-2 focused field clarifying questions.\n"
             "8. CLEAN SPOKEN SPEECH: Do NOT include document IDs, bracketed numbers, or citation references (e.g. NEVER write ['KB-DOC-01'] or [CIR-...] in answer text). Output clean, spoken guidance.\n"
@@ -292,6 +318,8 @@ class GeminiService:
         )
 
         user_prompt = (
+            f"[INTERPRETED QUESTION CONTEXT]\n"
+            f"Intent: {q_intent} | Question Type: {q_type} | Crop: {q_crop} | Growth Stage: {q_stage} | Target Entity: {q_target}\n\n"
             f"[VERIFIED EVIDENCE]\n{formatted_context}\n\n"
             f"{history_text}"
             f"FARMER QUESTION: {query}\n"
@@ -312,14 +340,16 @@ class GeminiService:
                                 contents=[system_instruction, user_prompt],
                                 config={
                                     "response_mime_type": "application/json",
-                                    "temperature": settings.GEMINI_TEMPERATURE,
+                                    "temperature": max(0.2, float(settings.GEMINI_TEMPERATURE)),
                                     "max_output_tokens": settings.GEMINI_MAX_OUTPUT_TOKENS
                                 }
                             ),
                             timeout=45.0
                         )
                         raw_text = response.text or ""
-                        parsed = json.loads(raw_text)
+                        clean_json = re.sub(r"^```(?:json)?\s*", "", raw_text.strip(), flags=re.MULTILINE)
+                        clean_json = re.sub(r"\s*```$", "", clean_json.strip(), flags=re.MULTILINE)
+                        parsed = json.loads(clean_json)
 
                         # Gate 2: Claim Verification against valid source IDs
                         claims = parsed.get("claims", [])

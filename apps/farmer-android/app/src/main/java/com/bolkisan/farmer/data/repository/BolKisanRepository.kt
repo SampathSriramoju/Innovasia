@@ -65,7 +65,6 @@ class BolKisanRepository(private val context: Context) {
     val dao = db.offlineKnowledgeDao()
     val mandiDao = db.mandiPriceDao()
     val ticketMessageDao = db.ticketMessageDao()
-    val smsDao = db.smsMessageDao()
     private val prefs = context.getSharedPreferences("bolkisan_prefs", Context.MODE_PRIVATE)
 
     // Network Connectivity Observer (Device physical connectivity)
@@ -2259,6 +2258,72 @@ class BolKisanRepository(private val context: Context) {
         )
         _latestBenchmarkResult.value = result
         result
+    }
+
+    // ---------- Direct Farmer-Officer Messaging ----------
+
+    suspend fun getDirectConversations(): Result<List<DirectConversationDto>> = withContext(Dispatchers.IO) {
+        try {
+            val res = api.getDirectConversations()
+            if (res.isSuccessful) {
+                Result.success(res.body()?.conversations ?: emptyList())
+            } else {
+                Result.failure(Exception("HTTP ${res.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getDirectMessages(conversationId: String, limit: Int = 50, offset: Int = 0): Result<DirectMessagesPageResponseDto> = withContext(Dispatchers.IO) {
+        try {
+            val res = api.getDirectMessages(conversationId, limit, offset)
+            if (res.isSuccessful && res.body() != null) {
+                Result.success(res.body()!!)
+            } else {
+                Result.failure(Exception("HTTP ${res.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendDirectMessage(conversationId: String, messageText: String): Result<DirectMessageDto> = withContext(Dispatchers.IO) {
+        try {
+            val res = api.sendDirectMessage(conversationId, SendDirectMessageRequestDto(messageText))
+            if (res.isSuccessful && res.body() != null) {
+                Result.success(res.body()!!.message)
+            } else {
+                Result.failure(Exception("HTTP ${res.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markDirectConversationRead(conversationId: String) = withContext(Dispatchers.IO) {
+        try {
+            api.markDirectConversationRead(conversationId)
+        } catch (_: Exception) {
+        }
+    }
+
+    suspend fun getUnreadMessageCount(): Int = withContext(Dispatchers.IO) {
+        try {
+            val res = api.getUnreadMessageCount()
+            if (res.isSuccessful) res.body()?.unreadCount ?: 0 else 0
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    suspend fun getMessageNotifications(): List<UserNotificationDto> = withContext(Dispatchers.IO) {
+        try {
+            val res = api.getMessageNotifications()
+            if (res.isSuccessful) res.body()?.notifications ?: emptyList() else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     companion object {

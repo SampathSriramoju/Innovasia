@@ -101,13 +101,14 @@ class QueryUnderstanding:
     INTENT_KEYWORDS = {
         "crop_disease": [
             "symptom", "disease", "blast", "blight", "rot", "wilt", "spot", "leaf spot", "mildew", "rust", "mosaic", "curl", "fungus", "bacterial",
-            "తెగులు", "అగ్గితెగులు", "ఆకుమచ్చ", "ఎండు తెగులు", "బూడిద తెగులు", "ఆకు ముడత", "కుళ్ళు", "మాడు", "మచ్చలు", "శిలీంధ్ర",
-            "रोग", "झुलसा", "धब्बा", "सड़न", "उकठा", "मरोड़िया", "फफूंद", "लक्षण"
+            "yellowing", "yellow", "leaves", "wilting", "flower drop",
+            "తెగులు", "అగ్గితెగులు", "ఆకుమచ్చ", "ఎండు తెగులు", "బూడిద తెగులు", "ఆకు ముడత", "కుళ్ళు", "మాడు", "మచ్చలు", "శిలీంధ్ర", "పసుపు రంగు", "ముడుచు", "ఆకులు",
+            "रोग", "झुलसा", "धब्बा", "धब्बे", "सड़न", "उकठा", "मरोड़िया", "फफूंद", "लक्षण", "पीले", "पीली", "पत्ते", "पत्तियां", "झड़"
         ],
         "pest_management": [
             "pest", "insect", "bollworm", "bph", "hopper", "thrips", "aphid", "whitefly", "armyworm", "stem borer", "caterpillar", "mite", "weevil", "larva",
-            "పురుగు", "కత్తెర పురుగు", "గులాబీ పురుగు", "సుడిదోమ", "తామర పురుగు", "తెల్లదోమ", "కాండం తొలుచు పురుగు", "పిండి పురుగు", "దోమ", "నల్లి", "కీటకం",
-            "कीट", "सुंडी", "फुदका", "तना छेदक", "इल्ली", "माहू", "सफेद मक्खी", "कीड़ा"
+            "పురుగు", "కత్తెర పురుగు", "గులాబీ పురుగు", "గులాబీ రంగు పురుగు", "సుడిదోమ", "తామర పురుగు", "తెల్లదోమ", "కాండం తొలుచు పురుగు", "పిండి పురుగు", "దోమ", "నల్లి", "కీటకం",
+            "कीट", "सुंडी", "फुदका", "तना छेदक", "फल छेदक", "इल्ली", "माहू", "सफेद मक्खी", "कीड़ा", "थ्रिप्स", "प्रकोप"
         ],
         "weed_management": [
             "weed", "herbicide", "weeds", "post-emergence", "pre-emergence", "pendimethalin", "glyphosate", "de-weeding",
@@ -116,12 +117,12 @@ class QueryUnderstanding:
         ],
         "soil_health": [
             "soil", "black soil", "red soil", "saline", "alkaline", "organic carbon", "soil test", "gypsum", "drainage", "fertility",
-            "నేల", "భూసారం", "నల్లరేగడి", "ఎర్ర నేలలు", "సేంద్రియ కర్బనం", "సారవంతం", "సౌడు నేలలు",
-            "मिट्टी", "काली मिट्टी", "लाल मिट्टी", "मृदा", "जैविक कार्बन", "जिप्सम", "भूमि सुधार"
+            "నేల", "నేలలు", "భూసారం", "భూసార", "మట్టి", "నల్లరేగడి", "ఎర్ర నేలలు", "సారవంతం", "సౌడు నేలలు",
+            "मिट्टी", "काली मिट्टी", "लाल मिट्टी", "मृदा", "उर्वरता", "जैविक कार्बन", "जिप्सम", "भूमि सुधार"
         ],
         "fertilizer_soil": [
             "fertilizer", "urea", "dap", "npk", "potash", "zinc", "nitrogen", "phosphorus", "nutrient", "deficiency", "manure", "compost",
-            "ఎరువు", "యూరియా", "డిఎపి", "పోషకాలు", "జింక్", "నత్రజని", "భాస్వరం", "పొటాష్", "పోషక లోపం", "పశువుల ఎరువు",
+            "ఎరువు", "ఎరువులు", "యూరియా", "డిఎపి", "పోషకాలు", "జింక్", "నత్రజని", "భాస్వరం", "పొటాష్", "పోషక లోపం", "పశువుల ఎరువు",
             "खाद", "उर्वरक", "यूरिया", "डीएपी", "पोटाश", "जिंक", "पोषक तत्व", "कमी"
         ],
         "irrigation": [
@@ -130,14 +131,14 @@ class QueryUnderstanding:
             "सिंचाई", "पानी", "ड्रिप", "नमी"
         ],
         "sowing_cultivation": [
-            "sowing", "seed", "seed rate", "seed treatment", "spacing", "land preparation", "season", "variety", "cultivation", "field preparation",
-            "విత్తనం", "విత్తే సమయం", "విత్తన శుద్ధి", "విత్తన మోతాదు", "పొలం తయారీ", "రకాలు", "బువ్వ", "దుక్కి", "సాగు పద్ధతులు", "విత్తు", "నాటు",
-            "बुवाई", "बीज", "बीज उपचार", "बीज दर", "खेत की तैयारी", "किस्में", "खेती"
+            "sowing", "seed", "seed rate", "seed treatment", "spacing", "land preparation", "season", "variety", "cultivation", "field preparation", "nursery",
+            "విత్తనం", "విత్తే సమయం", "విత్తన శుద్ధి", "విత్తన మోతాదు", "పొలం తయారీ", "రకాలు", "బువ్వ", "దుక్కి", "సాగు పద్ధతులు", "విత్తు", "నాటు", "నారుమడి", "రబీ", "ఖరీఫ్",
+            "बुवाई", "बीज", "बीज उपचार", "बीज दर", "खेत की तैयारी", "किस्में", "खेती", "नर्सरी", "रबी", "खरीफ"
         ],
         "pesticide_safety": [
-            "pesticide", "waiting period", "dosage", "dose", "phi", "pre-harvest interval", "pre-harvest", "pre harvest", "safety", "precaution", "antidote", "toxicity", "label", "mixing", "emamectin", "coragen",
-            "రసాయనం", "పురుగు మందు", "మోతాదు", "వేచి ఉండే కాలం", "భద్రత", "జాగ్రత్తలు", "విరుగుడు", "విషపూరితం", "లేబుల్",
-            "कीटनाशक", "दवा", "खुराक", "प्रतीक्षा अवधि", "सुरक्षा", "सावधानी", "विषाक्तता", "लेबल"
+            "pesticide", "waiting period", "dosage", "dose", "phi", "pre-harvest interval", "pre-harvest", "pre harvest", "safety", "precaution", "antidote", "toxicity", "label", "mix", "mixing", "emamectin", "coragen", "monocrotophos", "endosulfan", "spray", "spraying",
+            "రసాయనం", "పురుగు మందు", "మోతాదు", "వేచి ఉండే కాలం", "భద్రత", "జాగ్రత్తలు", "విరుగుడు", "విషపూరితం", "లేబుల్", "పిచికారీ", "కలిపి",
+            "कीटनाशक", "दवा", "खुराक", "प्रतीक्षा अवधि", "सुरक्षा", "सावधानी", "विषाक्तता", "लेबल", "छिड़काव", "मात्रा", "मिलाकर"
         ],
         "mandi_market": [
             "price", "mandi", "market", "rate", "modal price", "apmc", "quintal", "msp",
@@ -165,6 +166,100 @@ class QueryUnderstanding:
             "जैविक", "प्राकृतिक खेती", "जीवामृत", "बीजामृत", "नीमास्त्र", "ब्रह्मास्त्र", "पंचगव्य", "वर्मीकंपोस्ट", "देसी गाय"
         ]
     }
+
+    GROWTH_STAGE_PATTERNS = {
+        "pre_sowing": [
+            "before sowing", "pre-sowing", "sowing window", "nursery", "land preparation", "seed treatment",
+            "విత్తడానికి ముందు", "విత్తన శుద్ధి", "నారుమడి", "దుక్కి", "बुवाई से पहले", "बीज उपचार", "नर्सरी"
+        ],
+        "seedling": [
+            "seedling", "germination", "emergence", "young plant", "10 days", "15 days",
+            "మొలక", "పిల్ల మొక్క", "नया पौधा", "अंकुरण"
+        ],
+        "vegetative": [
+            "vegetative", "tillering", "branching", "canopy", "leaf stage", "squaring",
+            "పిలకలు", "శాఖీయ దశ", "కొమ్మలు", "वानस्पतिक", "कल्ले"
+        ],
+        "flowering": [
+            "flowering", "bloom", "blossom", "tasseling", "silking", "panicle initiation",
+            "పూత", "పూత దశ", "పుష్పించే", "फूल आने", "फूल अवस्था", "फूल", "बाली"
+        ],
+        "fruiting_boll": [
+            "boll", "bolls", "fruiting", "pod", "pods", "grain filling", "milking stage", "pegging",
+            "కాయ", "కాయ దశ", "గూడ", "గింజ కట్టే", "కంకి దశ", "కంకి", "फल अवस्था", "फल लग", "फली", "दाना भरने", "टिंडा", "टिंडे"
+        ],
+        "maturity": [
+            "maturity", "ripening", "ready for harvest", "harvesting stage",
+            "కోత దశ", "పక్వ", "पकने", "कटाई अवस्था"
+        ]
+    }
+
+    @classmethod
+    def extract_growth_stage(
+        cls,
+        query_text: str,
+        conversation_history: Optional[List[Dict[str, Any]]] = None
+    ) -> Optional[str]:
+        q_lower = (query_text or "").lower()
+        for stage, patterns in cls.GROWTH_STAGE_PATTERNS.items():
+            if any(p in q_lower for p in patterns):
+                return stage
+        if conversation_history:
+            for turn in reversed(conversation_history[-6:]):
+                t_stage = turn.get("growth_stage")
+                if t_stage:
+                    return str(t_stage)
+                t_text = (turn.get("text") or turn.get("content") or turn.get("query_text") or turn.get("query") or "").lower()
+                if t_text:
+                    for stage, patterns in cls.GROWTH_STAGE_PATTERNS.items():
+                        if any(p in t_text for p in patterns):
+                            return stage
+        return None
+
+    @classmethod
+    def classify_question_type(
+        cls,
+        query_text: str,
+        primary_intent: str,
+        has_history: bool = False
+    ) -> str:
+        q = (query_text or "").lower().strip()
+        if any(w in q for w in [
+            "difference between", "compare", "comparison", "vs", "versus", "better than",
+            "తేడా", "భేదం", "ఏది మంచిది", "పోలిక", "क्या अंतर", "अंतर है", "तुलना", "कौन बेहतर"
+        ]):
+            return "comparison"
+        if any(w in q for w in [
+            "how much", "calculate", "cost", "profit", "net return", "how many kg", "how many liter", "per acre", "acre",
+            "ఎంత", "లాభం", "ఖర్చు", "లెక్క", "कितना", "लागत", "मुनाफा"
+        ]) and primary_intent in ("mandi_market", "fertilizer_soil", "pesticide_safety", "sowing_cultivation", "general_agri"):
+            return "numerical"
+        if any(w in q for w in [
+            "why ", "why?", "reason", "cause",
+            "ఎందుకు", "కారణం", "क्यों", "कारण"
+        ]):
+            return "why"
+        if has_history and len(q.split()) <= 6 and not any(w in q for w in ["how much", "ఎంత", "कितना", "कितनी"]):
+            return "follow_up"
+        if any(w in q for w in [
+            "should i", "recommend", "suggest", "best ", "which ", "suitable",
+            "సూచించండి", "ఏది", "సిఫార్సు", "పెట్టాలా", "ఏ మందు", "सिफारिश", "सुझाव", "चाहिए", "कौन सी", "कौन सा"
+        ]):
+            return "recommendation"
+        if "ఎలా ఉంది" not in q and any(w in q for w in [
+            "how to", "how can i", "how do i", "steps", "procedure", "method", "way to",
+            "ఎలా", "విధానం", "పద్ధతి", "చేయాలి", "कैसे", "तरीका", "विधि"
+        ]):
+            return "how_to"
+        if primary_intent in ("crop_rotation", "sowing_cultivation") and any(w in q for w in [
+            "which crop", "after ", "next season", "plan", "grow", "ఏ పంట", "తర్వాత", "कौन सी फसल", "बाद"
+        ]):
+            return "planning"
+        if primary_intent in ("crop_disease", "pest_management"):
+            return "diagnosis"
+        if has_history and len(q.split()) <= 8:
+            return "follow_up"
+        return "general_what"
 
     AMBIGUOUS_SYMPTOM_PATTERNS = {
         "yellowing": [
@@ -257,14 +352,19 @@ class QueryUnderstanding:
 
         # 1. Extract Crop Entities from current query
         detected_crops: List[str] = []
+        # Mask Telugu color idioms ("గోధుమ రంగు" = brown, "పసుపు రంగు"/"పసుపుగా"/"ఆకులు పసుపు" = yellow) so they don't false-match Wheat/Turmeric
+        crop_scan_text = query_lower
+        for color_idiom in ("గోధుమ రంగు", "గోధుమరంగు", "పసుపు రంగు", "పసుపుగా", "పసుపు పచ్చ", "ఆకులు పసుపు"):
+            crop_scan_text = crop_scan_text.replace(color_idiom, " ")
+
         for crop_name, patterns in cls.CROP_PATTERNS.items():
             for pat in patterns:
                 matched = False
                 if pat.startswith("\\b"):
-                    if re.search(pat, query_lower):
+                    if re.search(pat, crop_scan_text):
                         matched = True
                 else:
-                    if pat.lower() in query_lower:
+                    if pat.lower() in crop_scan_text:
                         matched = True
                 if matched:
                     if crop_name not in detected_crops:
@@ -294,7 +394,7 @@ class QueryUnderstanding:
                             break
                     # Also scan message text of recent farmer query
                     t_role = turn.get("role", "user")
-                    t_text = (turn.get("text") or turn.get("query_text") or turn.get("query") or "").lower() if t_role not in ["assistant", "system"] else ""
+                    t_text = (turn.get("text") or turn.get("content") or turn.get("query_text") or turn.get("query") or "").lower() if t_role not in ["assistant", "system"] else ""
                     if t_text:
                         for crop_name, patterns in cls.CROP_PATTERNS.items():
                             for pat in patterns:
@@ -344,14 +444,30 @@ class QueryUnderstanding:
             if target_entity:
                 break
 
-        # Check domain relevance
-        has_agri_evidence = bool(detected_crops or target_entity or matched_intents)
+        # Check domain relevance (also recognize general agricultural questions / follow-ups)
+        growth_stage = cls.extract_growth_stage(query_text, conversation_history)
+        has_history = bool(conversation_history)
+        is_follow_up_short = has_history and (len(query_text.strip().split()) <= 8) and bool(final_crop or growth_stage)
+
+        has_agri_evidence = bool(detected_crops or target_entity or matched_intents or growth_stage or is_follow_up_short)
         if has_agri_evidence:
             primary_intent = matched_intents[0][0] if matched_intents else "general_agri"
             recommended_collections = cls.INTENT_COLLECTIONS.get(primary_intent, ["KB21"])
         else:
             primary_intent = "out_of_domain"
             recommended_collections = []
+
+        question_type = cls.classify_question_type(query_text, primary_intent, has_history=has_history)
+        general_agronomy_intents = {"soil_health", "organic_farming", "weather_advisory", "government_scheme", "general_agri"}
+        is_general_agronomy = (
+            final_crop is None
+            and not has_history
+            and (
+                primary_intent in general_agronomy_intents
+                or (question_type == "comparison" and not detected_crops)
+                or (primary_intent in ("irrigation", "fertilizer_soil") and not detected_crops and not target_entity and question_type in ("comparison", "how_to", "general_what"))
+            )
+        )
 
         # 4. Ambiguous Symptoms Extraction
         detected_ambiguous_symptoms: List[str] = []
@@ -427,7 +543,10 @@ class QueryUnderstanding:
             "crop": final_crop,
             "detected_crops": detected_crops,
             "crop_source": crop_source,
+            "growth_stage": growth_stage,
             "intent": primary_intent,
+            "question_type": question_type,
+            "is_general_agronomy": is_general_agronomy,
             "target_entity": target_entity,
             "is_agricultural": has_agri_evidence,
             "recommended_collections": recommended_collections,

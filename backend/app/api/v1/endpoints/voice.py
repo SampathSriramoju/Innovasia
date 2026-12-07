@@ -143,7 +143,7 @@ async def process_voice_query(
                     if c_name:
                         profile_crops.append(c_name)
 
-    if not crop and profile_crops:
+    if not crop and profile_crops and not analysis.get("is_general_agronomy", False):
         for c_cand in profile_crops:
             if isinstance(c_cand, dict):
                 c_str = c_cand.get("crop_name") or c_cand.get("name") or c_cand.get("crop")
@@ -163,9 +163,17 @@ async def process_voice_query(
 
     farmer_context = None
     if farmer_prof:
+        prev_crop = None
+        if isinstance(farmer_prof.crops_data, list):
+            for c_item in farmer_prof.crops_data:
+                if isinstance(c_item, dict) and c_item.get("previous_crop"):
+                    prev_crop = c_item.get("previous_crop")
+                    break
         farmer_context = {
             "crops": profile_crops,
             "crop": crop or (profile_crops[0] if profile_crops else None),
+            "growth_stage": analysis.get("growth_stage"),
+            "previous_crop": prev_crop,
             "soil_type": farmer_prof.soil_type,
             "irrigation_source": farmer_prof.irrigation_source,
             "land_size_acres": float(farmer_prof.land_size_acres) if farmer_prof.land_size_acres else None,
@@ -318,7 +326,11 @@ async def process_voice_query(
             fallback_district=None,
             fallback_crop=None
         )
-        target_crop = explicit_query_crop or (QueryUnderstanding.canonical_crop(payload.crop_name) if payload.crop_name else None)
+        target_crop = (
+            explicit_query_crop
+            or (QueryUnderstanding.canonical_crop(payload.crop_name) if payload.crop_name else None)
+            or (analysis.get("crop") if analysis.get("crop_source") == "history_inferred" else None)
+        )
         target_district = query_district or payload.district
 
         # Determine Coordinates: GPS payload > saved farmer profile > explicit district centroid
@@ -524,7 +536,7 @@ async def process_voice_query(
     # Step 2.8: Unified Agricultural Decision Engine (Weather, Irrigation, Crop Planning, Spraying, Profit)
     from app.services.agricultural_decision_engine import agricultural_decision_engine
     agro_intent = agricultural_decision_engine.detect_agricultural_intent(query_text)
-    if agro_intent in ["weather_inquiry", "irrigation_advice", "spray_advisory", "crop_planning", "crop_profit", "selling_decision"]:
+    if agro_intent in ["weather_inquiry", "irrigation_advice", "spray_advisory", "crop_planning", "crop_profit", "selling_decision"] and analysis.get("question_type") != "comparison":
         decision_result = await agricultural_decision_engine.process_decision_query(
             query_text=query_text,
             language=lang,
@@ -534,6 +546,8 @@ async def process_voice_query(
             district=payload.district,
             state=payload.state,
             farmer_profile_context=farmer_context,
+            growth_stage=analysis.get("growth_stage"),
+            conversation_history=payload.conversation_history,
             db=db
         )
         ans_text = decision_result["response_text"]
@@ -559,7 +573,13 @@ async def process_voice_query(
         }
 
     # Step 3: Verified RAG Retrieval from 23 collections
-    retrieved_chunks = rag_service.retrieve(query=query_text, crop=crop, top_k=3)
+    retrieved_chunks = rag_service.retrieve(
+        query=query_text,
+        crop=crop,
+        growth_stage=analysis.get("growth_stage"),
+        conversation_history=payload.conversation_history,
+        top_k=3
+    )
 
     safety_context = {
         "approved_product": safety_decision.approved_product,

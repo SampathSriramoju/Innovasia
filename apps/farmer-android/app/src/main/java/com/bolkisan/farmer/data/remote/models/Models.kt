@@ -395,3 +395,86 @@ data class AiProviderHealthDto(
     val isGeminiReady: Boolean
         get() = geminiConfigured || isConfigured || clientReady
 }
+
+// DIRECT FARMER-OFFICER MESSAGING
+data class DirectMessageDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("conversation_id") val conversationId: String,
+    @SerializedName("sender_id") val senderId: String,
+    @SerializedName("sender_role") val senderRole: String,
+    @SerializedName("message_text") val messageText: String,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("delivered_at") val deliveredAt: String? = null,
+    @SerializedName("read_at") val readAt: String? = null,
+    val isFailed: Boolean = false
+)
+
+data class DirectConversationPartyDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("role") val role: String,
+    @SerializedName("designation") val designation: String? = null,
+    @SerializedName("department") val department: String? = null,
+    @SerializedName("district") val district: String? = null,
+    @SerializedName("officer_code") val officerCode: String? = null,
+    @SerializedName("is_online") val isOnline: Boolean = false
+)
+
+data class DirectConversationDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("farmer_id") val farmerId: String,
+    @SerializedName("officer_id") val officerId: String,
+    @SerializedName("related_ticket_id") val relatedTicketId: String? = null,
+    @SerializedName("related_ticket_number") val relatedTicketNumber: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
+    @SerializedName("last_message_at") val lastMessageAt: String? = null,
+    @SerializedName("last_message") val lastMessage: DirectMessageDto? = null,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+    @SerializedName("other_party") val otherParty: DirectConversationPartyDto
+)
+
+data class DirectConversationsResponseDto(
+    @SerializedName("conversations") val conversations: List<DirectConversationDto> = emptyList()
+)
+
+data class DirectMessagesPageResponseDto(
+    @SerializedName("conversation_id") val conversationId: String,
+    @SerializedName("total") val total: Int = 0,
+    @SerializedName("limit") val limit: Int = 50,
+    @SerializedName("offset") val offset: Int = 0,
+    @SerializedName("has_more") val hasMore: Boolean = false,
+    @SerializedName("messages") val messages: List<DirectMessageDto> = emptyList()
+)
+
+data class SendDirectMessageRequestDto(
+    @SerializedName("message_text") val messageText: String
+)
+
+data class SendDirectMessageResponseDto(
+    @SerializedName("message") val message: DirectMessageDto
+)
+
+data class MarkReadResponseDto(
+    @SerializedName("conversation_id") val conversationId: String,
+    @SerializedName("marked_read") val markedRead: Int = 0
+)
+
+data class UnreadCountResponseDto(
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+    @SerializedName("unread_notifications") val unreadNotifications: Int = 0
+)
+
+data class UserNotificationDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("type") val type: String,
+    @SerializedName("title") val title: String,
+    @SerializedName("body") val body: String,
+    @SerializedName("conversation_id") val conversationId: String? = null,
+    @SerializedName("is_read") val isRead: Boolean = false,
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class NotificationsListResponseDto(
+    @SerializedName("notifications") val notifications: List<UserNotificationDto> = emptyList()
+)

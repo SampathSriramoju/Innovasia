@@ -77,11 +77,8 @@ fun HomeScreen(
     repository: BolKisanRepository,
     onNavigateToVoice: () -> Unit = {},
     onNavigateToDiseaseCamera: () -> Unit = {},
-    onNavigateToOfflineLibrary: () -> Unit = {},
     onNavigateToOfficerTickets: () -> Unit = {},
     onNavigateToMarketPrices: () -> Unit = {},
-    onNavigateToOfflineIVR: () -> Unit = {},
-    onNavigateToSMSFallback: () -> Unit = {},
     onSwitchLanguage: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -1515,11 +1512,6 @@ fun HomeScreen(
     // 1. Settings & Diagnostics Sheet
     if (showSettingsSheet) {
         SettingsAndDiagnosticsSheet(
-            onNavigateToOfflineLibrary = {
-                showSettingsSheet = false
-                voiceManager.stopSpeaking()
-                onNavigateToOfflineLibrary()
-            },
             onNavigateToMarketPrices = {
                 showSettingsSheet = false
                 voiceManager.stopSpeaking()
@@ -1537,16 +1529,6 @@ fun HomeScreen(
                 showSettingsSheet = false
                 voiceManager.stopSpeaking()
                 onNavigateToOfficerTickets()
-            },
-            onNavigateToOfflineIVR = {
-                showSettingsSheet = false
-                voiceManager.stopSpeaking()
-                onNavigateToOfflineIVR()
-            },
-            onNavigateToSMSFallback = {
-                showSettingsSheet = false
-                voiceManager.stopSpeaking()
-                onNavigateToSMSFallback()
             },
             onSwitchLanguage = {
                 showSettingsSheet = false
@@ -1848,12 +1830,9 @@ fun AnimatedAudioWave(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsAndDiagnosticsSheet(
-    onNavigateToOfflineLibrary: () -> Unit,
     onNavigateToMarketPrices: () -> Unit,
     onNavigateToBackendSettings: () -> Unit,
     onNavigateToOfficerTickets: () -> Unit,
-    onNavigateToOfflineIVR: () -> Unit,
-    onNavigateToSMSFallback: () -> Unit,
     onSwitchLanguage: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1893,31 +1872,7 @@ fun SettingsAndDiagnosticsSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Offline IVR / Voice Fallback
-            SettingsMenuCard(
-                title = "Offline IVR / Voice Fallback",
-                description = "Access agricultural assistance through a guided voice menu, even without internet connectivity.",
-                icon = Icons.Default.PhoneInTalk,
-                badge = "On-Device",
-                onClick = onNavigateToOfflineIVR
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 2. SMS Fallback
-            SettingsMenuCard(
-                title = "SMS Fallback",
-                description = "Get agricultural assistance through text messages when mobile data is unavailable.",
-                icon = Icons.AutoMirrored.Filled.Chat,
-                badge = "Low Bandwidth / Demo",
-                badgeBg = Color(0xFFFEF3C7),
-                badgeFg = Color(0xFFB45309),
-                onClick = onNavigateToSMSFallback
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 3. Mandi Market Prices
+            // 1. Mandi Market Prices
             SettingsMenuCard(
                 title = "Mandi Market Prices",
                 description = "View APMC market prices, government MSP rates, and offline commodity price cache",
@@ -1928,18 +1883,7 @@ fun SettingsAndDiagnosticsSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 4. Offline AI & Storage Diagnostics (Moved from main screen)
-            SettingsMenuCard(
-                title = "Offline AI & Storage Diagnostics",
-                description = "On-device Qwen3-0.6B SLM status, model extraction, LiteRT-LM runtime, and Room SQLite packages",
-                icon = Icons.Default.CloudOff,
-                badge = "On-Device",
-                onClick = onNavigateToOfflineLibrary
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 5. Backend LAN & Wi-Fi Network Settings
+            // 2. Backend LAN & Wi-Fi Network Settings
             SettingsMenuCard(
                 title = "Backend LAN & Wi-Fi Settings",
                 description = "Connect physical phone to laptop FastAPI server, test latency, configure custom endpoint",
@@ -1950,7 +1894,7 @@ fun SettingsAndDiagnosticsSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 6. Officer Escalation Tickets
+            // 3. Officer Escalation Tickets
             SettingsMenuCard(
                 title = "Officer Escalation Tickets",
                 description = "View questions escalated to human agricultural extension officers",
@@ -1961,7 +1905,7 @@ fun SettingsAndDiagnosticsSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 7. Change Language
+            // 4. Change Language
             SettingsMenuCard(
                 title = "Change Language (భాష / भाषा)",
                 description = "Select primary language for speech recognition, advisory, and voice output",

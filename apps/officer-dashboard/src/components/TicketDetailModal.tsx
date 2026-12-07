@@ -28,13 +28,15 @@ interface TicketDetailModalProps {
   onClose: () => void;
   onResolve: (prescription: string, metadata?: any) => Promise<void>;
   onStatusChange?: (newStatus: string) => void;
+  onMessageFarmer?: (farmerId: string, ticketId: string) => void;
 }
 
 export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ 
   ticket, 
-  onClose, 
+  onClose,
   onResolve,
-  onStatusChange
+  onStatusChange,
+  onMessageFarmer
 }) => {
   const [currentStatus, setCurrentStatus] = useState<string>(ticket.status || 'open');
   const [messages, setMessages] = useState<TicketChatMessage[]>([]);
@@ -248,6 +250,19 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   <Sprout className="w-3.5 h-3.5 text-forest-600" />
                   <span>{ticket.farmer.land_size_acres} Acres • {ticket.farmer.soil_type} Soil</span>
                 </div>
+                {onMessageFarmer && ticket.farmer.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onMessageFarmer(ticket.farmer.id, ticket.id);
+                    }}
+                    className="mt-2 inline-flex items-center space-x-1.5 px-3 py-1.5 bg-forest-700 hover:bg-forest-800 text-white text-xs font-bold rounded-xl transition-colors shadow-2xs"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Message Farmer</span>
+                  </button>
+                )}
               </div>
             </div>
 

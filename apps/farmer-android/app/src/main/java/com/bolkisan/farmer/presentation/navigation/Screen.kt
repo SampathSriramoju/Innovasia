@@ -10,9 +10,10 @@ sealed class Screen(val route: String) {
     object History : Screen("history")
     object VoiceAssistant : Screen("voice_assistant")
     object DiseaseCamera : Screen("disease_camera")
-    object OfflineLibrary : Screen("offline_library")
     object OfficerTickets : Screen("officer_tickets")
+    object OfficerChats : Screen("officer_chats")
+    object OfficerChatDetail : Screen("officer_chat_detail/{conversationId}") {
+        fun createRoute(conversationId: String): String = "officer_chat_detail/$conversationId"
+    }
     object MarketPrices : Screen("market_prices")
-    object OfflineIVR : Screen("offline_ivr")
-    object SMSFallback : Screen("sms_fallback")
 }

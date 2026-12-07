@@ -15,15 +15,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.bolkisan.farmer.domain.OfflineInferenceEngine
 import com.bolkisan.farmer.domain.OfflineModelManager
 import com.bolkisan.farmer.presentation.auth.LanguageSelectScreen
 import com.bolkisan.farmer.presentation.auth.LoginScreen
 import com.bolkisan.farmer.presentation.auth.RegisterScreen
+import com.bolkisan.farmer.presentation.chats.OfficerChatDetailScreen
+import com.bolkisan.farmer.presentation.chats.OfficerChatsScreen
 import com.bolkisan.farmer.presentation.common.appStrings
 import com.bolkisan.farmer.presentation.disease.DiseaseCameraScreen
 import com.bolkisan.farmer.presentation.farm.MyFarmScreen
@@ -32,13 +36,12 @@ import com.bolkisan.farmer.presentation.home.HomeScreen
 import com.bolkisan.farmer.presentation.mandi.MandiDashboardScreen
 import com.bolkisan.farmer.presentation.mandi.MarketPricesScreen
 import com.bolkisan.farmer.presentation.navigation.Screen
-import com.bolkisan.farmer.presentation.offline.OfflineIVRScreen
-import com.bolkisan.farmer.presentation.offline.OfflineLibraryScreen
-import com.bolkisan.farmer.presentation.sms.SMSFallbackScreen
 import com.bolkisan.farmer.presentation.tickets.OfficerTicketsScreen
 import com.bolkisan.farmer.presentation.voice.VoiceAssistantScreen
 import com.bolkisan.farmer.theme.*
+import com.bolkisan.farmer.util.OfficerChatNotificationHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -48,7 +51,6 @@ class MainActivity : ComponentActivity() {
 
         val app = application as BolKisanApp
         val repository = app.repository
-        val offlineEngine by lazy(LazyThreadSafetyMode.NONE) { OfflineInferenceEngine.getInstance(this) }
 
         // Offline AI models are NOT initialized at startup; online features remain independent.
 
@@ -57,6 +59,31 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val currentLang by repository.languageFlow.collectAsState()
                 val strings = remember(currentLang) { appStrings(currentLang) }
+                var unreadChatsCount by remember { mutableStateOf(0) }
+                val seenNotificationIds = remember { mutableStateOf<Set<String>>(emptySet()) }
+
+                LaunchedEffect(Unit) {
+                    OfficerChatNotificationHelper.ensureChannel(this@MainActivity)
+                    while (true) {
+                        if (!repository.currentToken.isNullOrBlank()) {
+                            unreadChatsCount = repository.getUnreadMessageCount()
+                            val notifs = repository.getMessageNotifications()
+                            notifs.filter { !it.isRead && it.id !in seenNotificationIds.value }
+                                .forEach { notif ->
+                                    OfficerChatNotificationHelper.showOfficerMessageNotification(
+                                        context = this@MainActivity,
+                                        notificationId = notif.id,
+                                        title = notif.title,
+                                        body = notif.body
+                                    )
+                                    seenNotificationIds.value = seenNotificationIds.value + notif.id
+                                }
+                        } else {
+                            unreadChatsCount = 0
+                        }
+                        delay(8000)
+                    }
+                }
 
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
@@ -64,6 +91,7 @@ class MainActivity : ComponentActivity() {
 
                 val bottomBarRoutes = listOf(
                     Screen.Home.route,
+                    Screen.OfficerChats.route,
                     Screen.MyFarm.route,
                     Screen.Mandi.route,
                     Screen.History.route
@@ -81,6 +109,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 val navTabs = listOf(
                                     Triple(Screen.Home.route, strings.tabHome, Icons.Default.Home),
+                                    Triple(Screen.OfficerChats.route, "Chats", Icons.Default.Chat),
                                     Triple(Screen.MyFarm.route, strings.tabMyFarm, Icons.Default.Agriculture),
                                     Triple(Screen.Mandi.route, strings.tabMandi, Icons.Default.Storefront),
                                     Triple(Screen.History.route, strings.tabHistory, Icons.Default.History)
@@ -90,11 +119,27 @@ class MainActivity : ComponentActivity() {
                                     val isSelected = currentRoute == route
                                     NavigationBarItem(
                                         icon = {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = label,
-                                                modifier = Modifier.size(24.dp)
-                                            )
+                                            if (route == Screen.OfficerChats.route && unreadChatsCount > 0) {
+                                                BadgedBox(
+                                                    badge = {
+                                                        Badge(containerColor = ForestGreenPrimary, contentColor = CardWhite) {
+                                                            Text(unreadChatsCount.toString(), fontSize = 10.sp)
+                                                        }
+                                                    }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = icon,
+                                                        contentDescription = label,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = label,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
                                         },
                                         label = {
                                             Text(
@@ -177,20 +222,11 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToDiseaseCamera = {
                                     navController.navigate(Screen.DiseaseCamera.route)
                                 },
-                                onNavigateToOfflineLibrary = {
-                                    navController.navigate(Screen.OfflineLibrary.route)
-                                },
                                 onNavigateToOfficerTickets = {
                                     navController.navigate(Screen.OfficerTickets.route)
                                 },
                                 onNavigateToMarketPrices = {
                                     navController.navigate(Screen.Mandi.route)
-                                },
-                                onNavigateToOfflineIVR = {
-                                    navController.navigate(Screen.OfflineIVR.route)
-                                },
-                                onNavigateToSMSFallback = {
-                                    navController.navigate(Screen.SMSFallback.route)
                                 },
                                 onSwitchLanguage = {
                                     navController.navigate(Screen.LanguageSelect.route)
@@ -225,21 +261,6 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // Sub-flows
-                        composable(Screen.OfflineIVR.route) {
-                            OfflineIVRScreen(
-                                repository = repository,
-                                inferenceEngine = offlineEngine,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-
-                        composable(Screen.SMSFallback.route) {
-                            SMSFallbackScreen(
-                                repository = repository,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-
                         composable(Screen.MarketPrices.route) {
                             MarketPricesScreen(
                                 repository = repository,
@@ -261,16 +282,32 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable(Screen.OfflineLibrary.route) {
-                            OfflineLibraryScreen(
+                        composable(Screen.OfficerTickets.route) {
+                            OfficerTicketsScreen(
                                 repository = repository,
-                                inferenceEngine = offlineEngine,
                                 onBack = { navController.popBackStack() }
                             )
                         }
 
-                        composable(Screen.OfficerTickets.route) {
-                            OfficerTicketsScreen(
+                        composable(Screen.OfficerChats.route) {
+                            OfficerChatsScreen(
+                                repository = repository,
+                                onOpenConversation = { conv ->
+                                    navController.navigate(Screen.OfficerChatDetail.createRoute(conv.id))
+                                },
+                                onUnreadTotalUpdated = { total ->
+                                    unreadChatsCount = total
+                                }
+                            )
+                        }
+
+                        composable(
+                            route = Screen.OfficerChatDetail.route,
+                            arguments = listOf(navArgument("conversationId") { type = NavType.StringType })
+                        ) { backStackEntry ->
+                            val convId = backStackEntry.arguments?.getString("conversationId") ?: ""
+                            OfficerChatDetailScreen(
+                                conversationId = convId,
                                 repository = repository,
                                 onBack = { navController.popBackStack() }
                             )

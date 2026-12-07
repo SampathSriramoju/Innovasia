@@ -226,9 +226,16 @@ async def post_message_to_conversation(
         profile_crop = farmer_context["crops"][0] if len(farmer_context["crops"]) > 0 else None
     analysis = QueryUnderstanding.analyze_query(
         query_text,
-        context_crop=payload.crop or conv.crop or profile_crop
+        context_crop=payload.crop or conv.crop,
+        conversation_history=history
     )
-    crop = payload.crop or analysis.get("crop") or conv.crop or profile_crop
+    crop = payload.crop or analysis.get("crop") or conv.crop
+    if not crop and profile_crop and not analysis.get("is_general_agronomy", False):
+        crop = profile_crop
+    if farmer_context is not None and analysis.get("growth_stage"):
+        farmer_context["growth_stage"] = analysis.get("growth_stage")
+    if crop and not conv.crop and not analysis.get("is_general_agronomy", False):
+        conv.crop = crop
     target_entity = payload.pest_or_disease or analysis.get("target_entity")
 
     # Save Farmer Message
@@ -331,7 +338,7 @@ async def post_message_to_conversation(
     # Agricultural Decision Engine Check (Weather, Irrigation, Crop Planning, Spraying, Profit, Selling)
     from app.services.agricultural_decision_engine import agricultural_decision_engine
     agro_intent = agricultural_decision_engine.detect_agricultural_intent(query_text)
-    if agro_intent in ["weather_inquiry", "irrigation_advice", "spray_advisory", "crop_planning", "crop_profit", "selling_decision"]:
+    if agro_intent in ["weather_inquiry", "irrigation_advice", "spray_advisory", "crop_planning", "crop_profit", "selling_decision"] and analysis.get("question_type") != "comparison":
         decision_result = await agricultural_decision_engine.process_decision_query(
             query_text=query_text,
             language=query_lang,
@@ -339,6 +346,8 @@ async def post_message_to_conversation(
             district=farmer_context.get("district") if farmer_context else "Warangal",
             state=farmer_context.get("state") if farmer_context else "Telangana",
             farmer_profile_context=farmer_context,
+            growth_stage=analysis.get("growth_stage"),
+            conversation_history=history,
             db=db
         )
         generated_text = decision_result["response_text"]
@@ -371,7 +380,13 @@ async def post_message_to_conversation(
         }
 
     # Safe Query: RAG retrieval & Gemini synthesis
-    retrieved_chunks = rag_service.retrieve(query=query_text, crop=crop, top_k=5)
+    retrieved_chunks = rag_service.retrieve(
+        query=query_text,
+        crop=crop,
+        growth_stage=analysis.get("growth_stage"),
+        conversation_history=history,
+        top_k=5
+    )
     safety_context = {
         "approved_product": safety_decision.approved_product,
         "citation": safety_decision.source_citation

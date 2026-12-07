@@ -120,6 +120,8 @@ class AgriculturalDecisionEngine:
         state: Optional[str] = "Telangana",
         farmer_profile_context: Optional[Dict[str, Any]] = None,
         explicit_date: Optional[str] = None,
+        growth_stage: Optional[str] = None,
+        conversation_history: Optional[List[Dict[str, Any]]] = None,
         db: Optional[Session] = None
     ) -> Dict[str, Any]:
         """
@@ -174,7 +176,7 @@ class AgriculturalDecisionEngine:
         # ---------------------------------------------------------------------
         elif intent == "irrigation_advice":
             crop = crop_name or (farmer_profile_context.get("crop") if farmer_profile_context else "Cotton") or "Cotton"
-            stage = farmer_profile_context.get("growth_stage") if farmer_profile_context else "Flowering Stage"
+            stage = growth_stage or (farmer_profile_context.get("growth_stage") if farmer_profile_context else None) or "Flowering Stage"
             
             irrigation_res = self.irrigation_service.evaluate_irrigation(
                 crop_name=crop,

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.api.v1.endpoints import (
-    auth, voice, crops, tickets, weather, mandi, market_prices, officers, disease, conversations, sms, ivr, farmers, agriculture
+    auth, voice, crops, tickets, weather, mandi, market_prices, officers, disease, conversations, sms, ivr, farmers, agriculture, messages
 )
 
 api_router = APIRouter()
@@ -20,6 +20,7 @@ api_router.include_router(weather.router, prefix="/weather", tags=["IMD Weather 
 api_router.include_router(mandi.router, prefix="/mandi", tags=["AGMARKNET APMC Mandi Prices"])
 api_router.include_router(market_prices.router, prefix="/market-prices", tags=["PostgreSQL Cached Mandi Market Prices"])
 api_router.include_router(officers.router, prefix="/officers", tags=["Agricultural Extension Officers"])
+api_router.include_router(messages.router, prefix="/messages", tags=["Direct Farmer-Officer Messaging"])
 api_router.include_router(sms.router, prefix="/sms", tags=["SMS Fallback (Mock Demo)"])
 api_router.include_router(ivr.router, prefix="/ivr", tags=["IVR Fallback (Mock Demo)"])
 

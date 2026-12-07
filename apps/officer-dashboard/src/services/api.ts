@@ -492,5 +492,80 @@ export const api = {
       longitude: lng,
       message: `Status updated to ${status}`
     };
+  },
+
+  // ---------- Direct Farmer-Officer Messaging ----------
+
+  getMessagingWebSocketUrl(): string | null {
+    const token = this.getToken();
+    if (!token) return null;
+    const wsBase = API_BASE.replace(/^http/i, 'ws');
+    return `${wsBase}/messages/ws?token=${encodeURIComponent(token)}`;
+  },
+
+  async searchFarmers(q: string): Promise<any[]> {
+    const res = await this.authFetch(`${API_BASE}/messages/farmers/search?q=${encodeURIComponent(q)}`);
+    if (!res.ok) throw new Error('Failed to search farmers');
+    const data = await res.json();
+    return data.farmers || [];
+  },
+
+  async getFarmerProfile(farmerId: string): Promise<any> {
+    const res = await this.authFetch(`${API_BASE}/messages/farmers/${encodeURIComponent(farmerId)}`);
+    if (!res.ok) throw new Error('Failed to load farmer profile');
+    return res.json();
+  },
+
+  async startOrGetConversation(farmerId: string, relatedTicketId?: string | null): Promise<any> {
+    const res = await this.authFetch(`${API_BASE}/messages/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        farmer_id: farmerId,
+        related_ticket_id: relatedTicketId || null
+      })
+    });
+    if (!res.ok) throw new Error('Failed to open conversation');
+    return res.json();
+  },
+
+  async listDirectConversations(): Promise<any[]> {
+    const res = await this.authFetch(`${API_BASE}/messages/conversations`);
+    if (!res.ok) throw new Error('Failed to load conversations');
+    const data = await res.json();
+    return data.conversations || [];
+  },
+
+  async getDirectMessages(conversationId: string, limit = 50, offset = 0): Promise<any> {
+    const res = await this.authFetch(
+      `${API_BASE}/messages/conversations/${encodeURIComponent(conversationId)}/messages?limit=${limit}&offset=${offset}`
+    );
+    if (!res.ok) throw new Error('Failed to load messages');
+    return res.json();
+  },
+
+  async sendDirectMessage(conversationId: string, messageText: string): Promise<any> {
+    const res = await this.authFetch(
+      `${API_BASE}/messages/conversations/${encodeURIComponent(conversationId)}/messages`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message_text: messageText })
+      }
+    );
+    if (!res.ok) throw new Error('Failed to send message');
+    return res.json();
+  },
+
+  async markDirectConversationRead(conversationId: string): Promise<void> {
+    await this.authFetch(`${API_BASE}/messages/conversations/${encodeURIComponent(conversationId)}/read`, {
+      method: 'POST'
+    });
+  },
+
+  async getUnreadMessageCount(): Promise<{ unread_count: number; unread_notifications: number }> {
+    const res = await this.authFetch(`${API_BASE}/messages/unread-count`);
+    if (!res.ok) return { unread_count: 0, unread_notifications: 0 };
+    return res.json();
   }
 };

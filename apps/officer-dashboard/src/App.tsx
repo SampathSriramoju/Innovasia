@@ -5,11 +5,15 @@ import { Navbar } from './components/Navbar';
 import { OfficerDashboard } from './pages/OfficerDashboard';
 import { OfficerLogin } from './pages/OfficerLogin';
 import { MultiOfficerDirectoryModal } from './components/MultiOfficerDirectoryModal';
+import { OfficerMessagingHub } from './components/OfficerMessagingHub';
 
 export const App: React.FC = () => {
   const [user, setUser] = useState<OfficerUser | null>(null);
   const [initialized, setInitialized] = useState(false);
   const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'tickets' | 'messages'>('tickets');
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [pendingChatTarget, setPendingChatTarget] = useState<{ farmerId: string; ticketId?: string | null } | null>(null);
 
   useEffect(() => {
     api.validateSession()
@@ -27,6 +31,21 @@ export const App: React.FC = () => {
       window.removeEventListener('auth:expired', handleAuthExpired);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      return;
+    }
+    const fetchUnread = () => {
+      api.getUnreadMessageCount()
+        .then((res) => setUnreadCount(res.unread_count || 0))
+        .catch(() => {});
+    };
+    fetchUnread();
+    const timer = window.setInterval(fetchUnread, 8000);
+    return () => window.clearInterval(timer);
+  }, [user]);
 
   const handleLogout = () => {
     api.clearToken();
@@ -59,10 +78,26 @@ export const App: React.FC = () => {
         user={user} 
         onLogout={handleLogout} 
         onOpenDirectory={() => setIsDirectoryOpen(true)}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        unreadMessageCount={unreadCount}
       />
 
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 max-w-7xl w-full mx-auto">
-        <OfficerDashboard />
+        {activeTab === 'messages' ? (
+          <OfficerMessagingHub
+            initialTarget={pendingChatTarget}
+            onClearInitialTarget={() => setPendingChatTarget(null)}
+            onUnreadCountChange={setUnreadCount}
+          />
+        ) : (
+          <OfficerDashboard
+            onMessageFarmer={(farmerId, ticketId) => {
+              setPendingChatTarget({ farmerId, ticketId });
+              setActiveTab('messages');
+            }}
+          />
+        )}
       </main>
 
       <footer className="bg-white border-t border-slate-200 py-3 px-6 text-center text-xs text-slate-500">

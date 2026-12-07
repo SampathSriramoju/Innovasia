@@ -924,7 +924,8 @@ class RAGService:
         collection_filter: Optional[List[str]] = None,
         min_relevance_threshold: float = 0.28,
         affected_part: Optional[str] = None,
-        growth_stage: Optional[str] = None
+        growth_stage: Optional[str] = None,
+        conversation_history: Optional[List[Dict[str, Any]]] = None
     ) -> List[Dict[str, Any]]:
         """
         Calibrated Hybrid Retrieval combining BM25 lexical relevance and semantic vector similarity.
@@ -932,7 +933,7 @@ class RAGService:
         and bounded multipliers to eliminate false positive dominance.
         Enforces stage-aware ranking: for standing crops with foliar symptoms (leaf, stem, fruit),
         foliar standing crop management documents are boosted and seed treatments are demoted.
-        Filters out low-scoring documents below min_relevance_threshold.
+        Filters out low-scoring documents below min_relevance_threshold and deduplicates near-identical chunks.
         """
         if not self.documents:
             return []
@@ -940,24 +941,29 @@ class RAGService:
         # 1. Expand multilingual query tokens
         from app.ai.query_understanding import QueryUnderstanding
         canonical_c = QueryUnderstanding.canonical_crop(crop)
-        analysis = QueryUnderstanding.analyze_query(query, context_crop=canonical_c)
+        analysis = QueryUnderstanding.analyze_query(
+            query,
+            context_crop=canonical_c,
+            conversation_history=conversation_history
+        )
         if not analysis.get("is_agricultural", True) and not crop:
             # Out-of-domain query (e.g., cricket, smartphones, entertainment) -> abstain
             return []
 
         effective_crop = analysis.get("crop")
         recommended_cols = set(analysis.get("recommended_collections", []))
+        effective_stage = growth_stage or analysis.get("growth_stage")
 
         # Growth stage & plant part analysis
         query_lower = query.lower()
-        is_explicit_pre_sowing = any(w in query_lower for w in [
+        is_explicit_pre_sowing = (effective_stage == "pre_sowing") or any(w in query_lower for w in [
             "seed treatment", "seedling dip", "rhizome dip", "sowing", "nursery", "delinting",
             "acid delinting", "hot water treatment", "pre-sowing", "pre sowing", "before sowing",
             "solarization before", "విత్తన శుద్ధి", "విత్తనాలు", "నారుమడి", "బీజ్ ఉపచార్", "बीज उपचार", "बुवाई", "बीज"
         ])
 
         is_standing_foliar = False
-        if growth_stage in ["standing_crop", "standing_foliar_crop", "vegetative", "flowering", "fruiting", "boll_formation", "maturity"]:
+        if effective_stage in ["standing_crop", "standing_foliar_crop", "vegetative", "flowering", "fruiting", "fruiting_boll", "boll_formation", "maturity"]:
             is_standing_foliar = True
         elif affected_part in ["leaf", "foliage", "stem", "fruit", "panicle", "flower", "boll", "whorl", "shoot", "twigs"]:
             is_standing_foliar = True
@@ -971,9 +977,19 @@ class RAGService:
             if any(w in query_lower for w in foliar_query_signals):
                 is_standing_foliar = True
 
-        query_tokens, detected_entities = self._expand_multilingual_query(query)
+        # For short conversational follow-ups, augment retrieval query with the previous user turn
+        retrieval_query = query
+        if conversation_history and len(query.strip().split()) <= 8:
+            for turn in reversed(conversation_history[-4:]):
+                if turn.get("role", "user") not in ("assistant", "system"):
+                    prev_text = (turn.get("content") or turn.get("text") or turn.get("query_text") or "").strip()
+                    if prev_text and prev_text.lower() != query_lower:
+                        retrieval_query = f"{query} {prev_text}"
+                        break
+
+        query_tokens, detected_entities = self._expand_multilingual_query(retrieval_query)
         if not query_tokens:
-            query_tokens = self._tokenize(query)
+            query_tokens = self._tokenize(retrieval_query)
 
         # 2. Compute query vector embedding
         query_vec = self.vector_embedder.embed_tokens(query_tokens)
@@ -1128,9 +1144,22 @@ class RAGService:
                 doc_copy["stage_relevance"] = "foliar_standing_crop" if doc_has_foliar else ("pre_sowing" if doc_has_pre_sowing else "general")
                 scored_candidates.append((final_score, doc_copy))
 
-        # 5. Sort by descending score and take top_k
+        # 5. Sort by descending score, deduplicate identical/near-identical chunks, and take top_k
         scored_candidates.sort(key=lambda x: x[0], reverse=True)
-        return [item[1] for item in scored_candidates[:top_k]]
+        deduped_results: List[Dict[str, Any]] = []
+        seen_sigs = set()
+        for _, cand in scored_candidates:
+            sig = (
+                (cand.get("title") or "").strip().lower(),
+                (cand.get("content") or "")[:120].strip().lower()
+            )
+            if sig in seen_sigs:
+                continue
+            seen_sigs.add(sig)
+            deduped_results.append(cand)
+            if len(deduped_results) >= top_k:
+                break
+        return deduped_results
 
     def get_collections_summary(self) -> List[Dict[str, Any]]:
         """Returns indexed status summary across all 23 collections."""

@@ -182,11 +182,18 @@ class SafetyGate:
                         break
 
         # Step 4: Identify explicit chemical recommendation query vs general agronomic/symptom query
-        explicit_chemical_intent = any(word in query_lower for word in [
-            "spray", "pesticide", "fungicide", "insecticide", "dose", "dosage", "chemical", "seed treatment", "seed dressing",
-            "పురుగు మందు", "తెగులు మందు", "రసాయన", "పిచికారీ మోతాదు", "మందు కొట్టాలి", "మందు స్ప్రే", "విత్తన శుద్ధి", "బీజోపచార్",
-            "कीटनाशक", "छिड़काव मात्रा", "दवा की मात्रा", "रासायनिक दवा", "बीज उपचार", "बीजोपचार"
-        ]) or (target_method in ["seed_treatment", "foliar_spray"] and effective_pest_or_disease)
+        is_fertilizer_comparison = (
+            analysis.get("question_type") == "comparison"
+            and analysis.get("intent") in ("fertilizer_soil", "organic_farming", "irrigation", "soil_health")
+            and not target_chem
+        )
+        explicit_chemical_intent = (not is_fertilizer_comparison) and (
+            any(word in query_lower for word in [
+                "spray", "pesticide", "fungicide", "insecticide", "dose", "dosage", "chemical", "seed treatment", "seed dressing",
+                "పురుగు మందు", "తెగులు మందు", "రసాయన", "పిచికారీ మోతాదు", "మందు కొట్టాలి", "మందు స్ప్రే", "విత్తన శుద్ధి", "బీజోపచార్",
+                "कीटनाशक", "छिड़काव मात्रा", "दवा की मात्रा", "रासायनिक दवा", "बीज उपचार", "बीजोपचार"
+            ]) or (target_method in ["seed_treatment", "foliar_spray"] and effective_pest_or_disease)
+        )
 
         if target_chem or explicit_chemical_intent:
             # Strictly validate through CIBRC 8-parameter engine

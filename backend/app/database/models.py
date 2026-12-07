@@ -620,3 +620,58 @@ class KnowledgeEvaluationCase(Base):
     verification_status = Column(String(40), default="human_reviewed", nullable=False)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
+
+class DirectConversation(Base):
+    __tablename__ = "direct_conversations"
+    __table_args__ = (
+        UniqueConstraint("farmer_id", "officer_id", name="uq_direct_conv_farmer_officer"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    farmer_id = Column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    officer_id = Column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    related_ticket_id = Column(String(36), ForeignKey("agricultural_tickets.id"), index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    last_message_at = Column(DateTime(timezone=True), default=utc_now, index=True, nullable=False)
+
+    messages = relationship("DirectMessage", back_populates="conversation", order_by="DirectMessage.created_at")
+
+
+class DirectMessage(Base):
+    __tablename__ = "direct_messages"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    conversation_id = Column(String(36), ForeignKey("direct_conversations.id"), index=True, nullable=False)
+    sender_id = Column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    sender_role = Column(String(30), nullable=False)  # 'farmer' | 'extension_officer'
+    message_text = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, index=True, nullable=False)
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+
+    conversation = relationship("DirectConversation", back_populates="messages")
+
+
+class UserNotification(Base):
+    __tablename__ = "user_notifications"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    type = Column(String(40), default="direct_message", nullable=False)
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False)
+    conversation_id = Column(String(36), ForeignKey("direct_conversations.id"), index=True, nullable=True)
+    is_read = Column(Boolean, default=False, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, index=True, nullable=False)
+
+
+class DeviceToken(Base):
+    __tablename__ = "device_tokens"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    token = Column(String(512), unique=True, nullable=False)
+    platform = Column(String(20), default="android", nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
